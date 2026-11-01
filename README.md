@@ -207,8 +207,8 @@ openaccs status --json      # the same data for scripts
 | --- | --- |
 | `openaccs [status] [provider] [--json]` | What's left on every account, and when it comes back. `limits` works too. |
 | `openaccs best <provider> [--json]` | The account with the most left. |
-| `openaccs use <account> [--yes]` | Claude and Codex: show or open that profile. Others: open the usage page. `switch` and `open` work too. |
-| `openaccs use --best <provider> [--yes]` | The same, for the account with the most left. |
+| `openaccs use <account> [--json]` | Claude and Codex: show or open that profile. Others: open the usage page. JSON returns the selected account with its current PID and window IDs. `switch` and `open` work too. |
+| `openaccs use --best <provider> [--json]` | The same, for the account with the most left. |
 | `openaccs launch <account>… [--json]` or `openaccs launch --all [--json]` | Open selected or all saved Claude and Codex profiles. Running profiles are skipped, even with pending changes. Quote names containing spaces. |
 | `openaccs restart <account>` | Restart a Claude profile so it loads new sessions. |
 | `openaccs refresh [--json]` | Ask every provider now, then show the status. |
@@ -328,4 +328,8 @@ OpenAccs is released under the [MIT license](LICENSE). Copyright 2026 Mik Wisema
 
 ### Choosing windows from an agent
 
-`openaccs status --json` maps each saved account ID and label to its current `pid` and `windowIDs`. Use those identifiers with computer-use tools; titles and application names can be identical. `openaccs launch <account> --json` opens a missing profile and returns the existing PID when it is already open. Re-read status after an app update or restart because native identifiers change.
+`openaccs use <account> --json` selects the account and returns that account alone, including its current `pid` and `windowIDs`. It reads these after opening the profile and fails if the account disappeared or its app has no live process. `openaccs status --json` lists these targets for every saved account. `openaccs launch <account> --json` opens a missing profile in the background and returns the existing PID when it is already open.
+
+Target the returned PID or window ID in the computer-use tool. Claude profiles share one application name and bundle ID, so a tool that selects only `Claude` or `com.anthropic.claudefordesktop` can attach to a different account even after `use` succeeds. Use a controller that accepts an exact process or window. Re-read status after an app update or restart because native identifiers change. This selects the desktop profile, not the standalone Claude CLI sign-in.
+
+To regression-test selection without opening real profiles, run `python3 scripts/test-cli-selection.py /path/to/Debug/OpenAccs.app/Contents/MacOS/OpenAccs`. It uses an isolated control socket and rejects Release builds before issuing an open request.
