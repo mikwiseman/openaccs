@@ -31,6 +31,8 @@ protocol PanelModel: AnyObject, Observable {
 
     /// Launch a new Claude profile; the user signs in inside that window.
     func addClaude(label: String) async throws
+    /// Add memberships from an existing desktop login, without a new sign-in.
+    func importClaudeMemberships(_ id: UUID?) async throws
     /// `codex login` in the browser; returns when the account is saved.
     func addCodex() async throws
     func addGrokCLI() async throws
@@ -52,6 +54,8 @@ struct PanelRow: Identifiable, Hashable {
 
     var id: UUID
     var pid: Int32? = nil
+    var profilePath: String? = nil
+    var membership: ControlMembership? = nil
     var provider: Provider
     var label: String
     /// Index into `AccountColor.all`.

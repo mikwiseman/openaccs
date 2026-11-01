@@ -148,7 +148,9 @@ struct AccountRow: View {
 
     private var status: String? {
         switch row.provider {
-        case .claude: row.state == .running ? "Open" : "Closed"
+        case .claude:
+            if row.membership?.selected == false { "Select" }
+            else { row.state == .running ? "Open" : "Closed" }
         case .codex: row.state == .idle ? "Closed" : "Open"
         case .grok, .kimi, .zai: nil
         }

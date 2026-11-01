@@ -44,7 +44,8 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// A Claude account is a Claude desktop data folder ("profile"). OpenAccs never touches its login.
+/// A Claude desktop login, optionally pinned to one of its organization memberships.
+/// Several memberships may share a data folder. OpenAccs never changes its login.
 public struct ClaudeAccountInfo: Codable, Hashable, Sendable {
     /// Absolute path of the Claude data folder (`--user-data-dir`). nil = the default
     /// `~/Library/Application Support/Claude`, launched without arguments.
@@ -61,15 +62,23 @@ public struct ClaudeAccountInfo: Codable, Hashable, Sendable {
     public var cliConfigDir: String?
     /// Last account UUID seen for this profile (from Claude's log or card folders; never config.json).
     public var accountUuid: String?
+    /// A membership explicitly added from this login. nil keeps a legacy row following its window.
+    public var organizationUuid: String?
+    public var organizationName: String?
+    public var email: String?
     /// The old config folder as it was at its last import (`TranscriptMigration.fingerprint`): unchanged
     /// means nothing new to import.
     public var importedFingerprint: String?
 
-    public init(dataDir: String? = nil, legacyConfigDir: String? = nil, cliConfigDir: String? = nil, accountUuid: String? = nil) {
+    public init(dataDir: String? = nil, legacyConfigDir: String? = nil, cliConfigDir: String? = nil, accountUuid: String? = nil,
+                organizationUuid: String? = nil, organizationName: String? = nil, email: String? = nil) {
         self.dataDir = dataDir
         self.legacyConfigDir = legacyConfigDir
         self.cliConfigDir = cliConfigDir
         self.accountUuid = accountUuid
+        self.organizationUuid = organizationUuid
+        self.organizationName = organizationName
+        self.email = email
     }
 }
 

@@ -17,14 +17,26 @@ public actor ClaudeDesktopUsage {
     }
 
     public func usage(profile: ClaudeProfile, account: ClaudeAccountKey) async throws -> UsageSnapshot {
+        try await fetch(session: session(profile: profile), account: account)
+    }
+
+    /// Discover memberships through the existing desktop login. No sign-in or credential export.
+    public func memberships(profile: ClaudeProfile) async throws -> [ClaudeMembership] {
+        guard let account = profile.accountUuid else { throw UsageError.needsSignIn }
+        return try await fetchMemberships(session: session(profile: profile), account: account)
+    }
+
+    private func session(profile: ClaudeProfile) throws -> String {
         let cookie = try Self.cookie(in: profile.dataDir)
         if password == nil { password = try Self.safeStorage(allowPrompt: false) }
-        let session = try Self.decrypt(cookie.encrypted, password: password!, host: cookie.host, version: cookie.version)
-        return try await fetch(session: session, account: account)
+        return try Self.decrypt(cookie.encrypted, password: password!, host: cookie.host, version: cookie.version)
+    }
+
+    func fetchMemberships(session: String, account: String) async throws -> [ClaudeMembership] {
+        try ClaudeMembership.parse(await get("/api/account", session: session), account: account)
     }
 
     func fetch(session: String, account: ClaudeAccountKey) async throws -> UsageSnapshot {
-        guard session.hasPrefix("sk-ant-"), !session.contains(where: { $0.isWhitespace || $0 == ";" }) else { throw UsageError.needsSignIn }
         let owner = try await get("/api/account", session: session)
         guard (owner["uuid"] as? String)?.lowercased() == account.account else { throw UsageError.needsSignIn }
         let limits = try await get("/api/organizations/\(account.org)/usage", session: session)
@@ -35,6 +47,7 @@ public actor ClaudeDesktopUsage {
     }
 
     private func get(_ path: String, session: String) async throws -> [String: Any] {
+        guard session.hasPrefix("sk-ant-"), !session.contains(where: { $0.isWhitespace || $0 == ";" }) else { throw UsageError.needsSignIn }
         var request = URLRequest(url: URL(string: "https://claude.ai" + path)!)
         request.setValue("sessionKey=\(session)", forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

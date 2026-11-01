@@ -73,6 +73,7 @@ private struct Command {
         case "refresh": try refresh()
         case "connect": try connect()
         case "add": try add()
+        case "memberships": try memberships()
         case "rename": try rename()
         case "remove": try remove()
         case "setup": try setup()
@@ -88,6 +89,14 @@ private struct Command {
     }
 
     // MARK: One setup
+
+    func memberships() throws {
+        try allow(["--json"])
+        let id = query.isEmpty ? nil : try resolve(query, in: App.call(ControlRequest(.status)).accounts).id
+        let result = try App.call(ControlRequest(.memberships, id: id))
+        if json { print(ControlAccount.json(result.accounts)) }
+        else { print("Added Claude memberships from the existing login.") }
+    }
 
     /// Scans and applies here, not in the app: scanning only reads, and every change checks its files first.
     func setup() throws {
@@ -484,6 +493,7 @@ private struct Command {
 
       openaccs [status] [provider] [--json]   what's left on every account, and when it comes back
       openaccs best <provider> [--json]       the account with the most left
+      openaccs memberships [account] [--json] add memberships from its login (default: main Claude)
       openaccs use <account> [--json]         show or open its window; JSON returns the selected target
       openaccs use --best <provider> [--json] the same, for the account with the most left
       openaccs launch <account>… [--json]    open saved Claude and Codex profiles; skip those already open

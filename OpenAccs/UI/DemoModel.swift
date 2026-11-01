@@ -179,6 +179,8 @@ final class DemoModel: PanelModel {
 
     func quit() { NSApplication.shared.terminate(nil) }
 
+    func importClaudeMemberships(_ id: UUID?) async throws { }
+
     func addClaude(label: String) async throws {
         try await Task.sleep(for: .seconds(1))
         rows.insert(PanelRow(id: UUID(), provider: .claude, label: label, color: 5, plan: nil, state: .running,

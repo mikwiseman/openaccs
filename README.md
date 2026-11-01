@@ -157,6 +157,10 @@ For maintainers, `scripts/release.sh` builds the app, signs it with a Developer 
 
 ### Add a Claude account
 
+For Personal and Team memberships of the same login, choose **Use existing login** in Add Claude, or run `openaccs memberships --json`. OpenAccs reads the existing desktop session and adds each membership once, with its own account + organization identity and limits. No additional sign-in or desktop profile is created.
+
+Both rows share a window. **Select** means that window currently uses the other membership: choose the requested membership in Claude’s account menu. OpenAccs never reports an inactive membership as successfully selected. `openaccs memberships <account> --json` imports memberships from another saved profile.
+
 1. Click Add at the bottom of the panel and choose Claude.
 2. Type a name, e.g. "Work", and click Open Claude. OpenAccs creates a new profile and opens a new Claude window for it.
 3. In that window, choose Continue with email and type the code that Anthropic sends you.
@@ -327,6 +331,8 @@ OpenAccs used [CodexBar](https://github.com/steipete/CodexBar) by Peter Steinber
 OpenAccs is released under the [MIT license](LICENSE). Copyright 2026 Mik Wiseman.
 
 ### Choosing windows from an agent
+
+The [native Codex plugin](plugins/openaccs/README.md) adds finite discussion, review and checkpointed desktop handoffs. It verifies membership identity and fresh quotas, while the host performs supported computer-use actions. It never treats opening a window as successful task execution.
 
 `openaccs use <account> --json` selects the account and returns that account alone, including its current `pid` and `windowIDs`. It reads these after opening the profile and fails if the account disappeared or its app has no live process. `openaccs status --json` lists these targets for every saved account. `openaccs launch <account> --json` opens a missing profile in the background and returns the existing PID when it is already open.
 

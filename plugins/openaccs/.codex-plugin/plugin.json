@@ -1,0 +1,14 @@
+{
+  "name": "openaccs",
+  "version": "0.1.2",
+  "description": "Exact Claude memberships, finite desktop delegation, and durable handoffs from Codex.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "OpenAccs",
+    "shortDescription": "Accounts and local agents",
+    "developerName": "WaiWai",
+    "category": "Developer Tools"
+  }
+}

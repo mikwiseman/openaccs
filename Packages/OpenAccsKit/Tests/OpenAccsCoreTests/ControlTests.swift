@@ -6,6 +6,20 @@ import Testing
 // MARK: Socket server and client
 
 @Suite(.serialized) struct ControlSocketTests {
+    @Test func membershipTargetRoundTripsWithoutAssumingSelection() throws {
+        var account = ControlAccount(id: UUID(), provider: .claude, label: "WaiWai Team", state: .open, pid: 123)
+        account.profilePath = "/profiles/shared"
+        account.membership = ControlMembership(accountUuid: "account", organizationUuid: "team",
+            organizationName: "WaiWai Team", email: "me@example.com", observedAccountUuid: "account",
+            observedOrganizationUuid: "personal", verified: true, selected: false)
+        let json = ControlAccount.json([account])
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let result = try decoder.decode(ControlResponse.self, from: Data(json.utf8)).accounts[0]
+        #expect(result.membership == account.membership)
+        #expect(result.membership?.selected == false)
+        #expect(result.profilePath == "/profiles/shared")
+    }
     /// Deliberately long (over sun_path's 104 bytes): a long home folder must still work.
     let dir = FileManager.default.temporaryDirectory
         .appending(path: "openaccs-control-\(UUID().uuidString)/a-folder-name-long-enough-to-push-the-socket-path-past-sun-path")

@@ -1,5 +1,29 @@
 import Foundation
 
+/// Intended membership and separately observed desktop identity. A PID alone proves neither.
+public struct ControlMembership: Codable, Sendable, Hashable {
+    public var accountUuid: String
+    public var organizationUuid: String
+    public var organizationName: String?
+    public var email: String?
+    public var observedAccountUuid: String?
+    public var observedOrganizationUuid: String?
+    public var verified: Bool
+    public var selected: Bool
+
+    public init(accountUuid: String, organizationUuid: String, organizationName: String? = nil, email: String? = nil,
+                observedAccountUuid: String? = nil, observedOrganizationUuid: String? = nil, verified: Bool, selected: Bool) {
+        self.accountUuid = accountUuid
+        self.organizationUuid = organizationUuid
+        self.organizationName = organizationName
+        self.email = email
+        self.observedAccountUuid = observedAccountUuid
+        self.observedOrganizationUuid = observedOrganizationUuid
+        self.verified = verified
+        self.selected = selected
+    }
+}
+
 // MARK: Accounts as the CLI sees them
 
 /// One account in `openaccs status --json` and on the control socket. Remaining is what matters:
@@ -34,6 +58,8 @@ public struct ControlAccount: Codable, Sendable, Hashable, Identifiable {
     /// Native process and its current main window numbers, for computer-use tools.
     public var pid: Int32?
     public var windowIDs: [UInt32]
+    public var profilePath: String?
+    public var membership: ControlMembership?
     public var provider: Provider
     public var label: String
     public var plan: String?
@@ -61,6 +87,8 @@ public struct ControlAccount: Codable, Sendable, Hashable, Identifiable {
         id = try c.decode(UUID.self, forKey: .id)
         pid = try c.decodeIfPresent(Int32.self, forKey: .pid)
         windowIDs = try c.decodeIfPresent([UInt32].self, forKey: .windowIDs) ?? []
+        profilePath = try c.decodeIfPresent(String.self, forKey: .profilePath)
+        membership = try c.decodeIfPresent(ControlMembership.self, forKey: .membership)
         provider = try c.decode(Provider.self, forKey: .provider)
         label = try c.decode(String.self, forKey: .label)
         plan = try c.decodeIfPresent(String.self, forKey: .plan)

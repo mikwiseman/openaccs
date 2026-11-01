@@ -61,6 +61,8 @@ final class AppModel: PanelModel {
 
     private var accounts: [Account] = []
     private var usage: [UUID: UsageSnapshot] = [:]
+    /// Claude measurements belong to a membership, never to whichever org a window selected later.
+    private var claudeUsage: [ClaudeAccountKey: UsageSnapshot] = [:]
     private var problems: [UUID: UsageError] = [:]
     private var runningClaude: [String: pid_t] = [:]
     private var runningCodex: [UUID: pid_t] = [:]
@@ -246,7 +248,7 @@ final class AppModel: PanelModel {
 
     private func watchCards() {
         watcher?.stop()
-        let dirs = claudeAccounts.map { claude.resolve($0.claude!).dataDir.appending(path: "claude-code-sessions", directoryHint: .isDirectory) }
+        let dirs = Array(Set(claudeAccounts.map { claude.resolve($0.claude!).dataDir.appending(path: "claude-code-sessions", directoryHint: .isDirectory) }))
         guard !dirs.isEmpty else { return }
         let watcher = FileWatcher(paths: dirs, latency: 2)
         self.watcher = watcher
@@ -272,8 +274,12 @@ final class AppModel: PanelModel {
     }
 
     private func claudeActivated(pid: pid_t) {
-        guard let path = runningClaude.first(where: { $0.value == pid })?.key ?? claude.running().first(where: { $0.pid == pid })?.dataDir.standardizedFileURL.path,
-              let account = claudeAccounts.first(where: { profile($0)?.dataDir.standardizedFileURL.path == path }) else { return }
+        guard let path = runningClaude.first(where: { $0.value == pid })?.key ?? claude.running().first(where: { $0.pid == pid })?.dataDir.standardizedFileURL.path else { return }
+        let matching = claudeAccounts.filter { profile($0)?.dataDir.standardizedFileURL.path == path }
+        guard let account = matching.first(where: { account in
+            guard let info = account.claude, let p = profile(account) else { return false }
+            return p.requestedMembershipIsSelected(info)
+        }) ?? matching.first else { return }
         lastClaude = account.id
         rebuild()
     }
@@ -322,17 +328,18 @@ final class AppModel: PanelModel {
         }
         refreshRunning()
         let shared = claudeAccounts.filter { $0.claude?.legacyConfigDir == nil }
-        let profiles = shared.compactMap(profile)
+        let profiles = Array(Set(shared.compactMap(profile)))
         let running = Set(runningClaude.keys.map { URL(filePath: $0, directoryHint: .isDirectory) })
         // Profiles still on their old config folder join history only after a restart (migration);
         // until then they only get a preview count, never writes.
         let legacy = claudeAccounts.filter { $0.claude?.legacyConfigDir != nil }.compactMap { a in profile(a).map { (a.id, $0) } }
-        let sync = self.sync, pins = syncPins
+        let sync = self.sync, pins = syncPins, claude = self.claude
         pending = await Task.detached {
             let plan = try? sync.plan(profiles: profiles, running: running, pins: pins)
             if let plan, !plan.isEmpty { _ = try? sync.apply(plan) }
             var counts: [UUID: Pending] = [:]
-            for (account, profile) in zip(shared, profiles) {
+            for account in shared {
+                guard let profile = account.claude.map(claude.resolve) else { continue }
                 counts[account.id] = Pending(new: sync.pendingCount(for: profile, among: profiles),
                                              changed: profile.cardsDir.flatMap { plan?.waiting(in: $0) } ?? 0)
             }
@@ -421,6 +428,14 @@ final class AppModel: PanelModel {
         lastClaude = account.id
         refreshRunning()
         rebuild()
+        try requireSelectedMembership(account)
+    }
+
+    private func requireSelectedMembership(_ account: Account) throws {
+        guard let info = account.claude, info.organizationUuid != nil else { return }
+        guard let current = profile(account), current.requestedMembershipIsSelected(info) else {
+            throw AppError.selectMembership(account.label)
+        }
     }
 
     // MARK: Usage
@@ -459,14 +474,14 @@ final class AppModel: PanelModel {
         rebuild()
         var groups: [ClaudeAccountKey: [Account]] = [:]
         for account in claudeAccounts {
-            if let p = profile(account), let key = p.limitsAccount(addedAs: account.claude?.accountUuid) {
+            if let p = profile(account), let info = account.claude, let key = p.limitsAccount(addedAs: info) {
                 groups[key, default: []].append(account)
             }
         }
         if allowPrompt, !groups.isEmpty { try? await claudeDesktop.allowAccess() }
-        await withTaskGroup(of: (ids: [UUID], result: Result<UsageSnapshot, UsageError>?).self) { group in
+        await withTaskGroup(of: (ids: [UUID], key: ClaudeAccountKey?, result: Result<UsageSnapshot, UsageError>?).self) { group in
             for account in accounts where account.provider != .claude && (force || isDue(account)) {
-                group.addTask { [self] in ([account.id], await self.fetchUsage(account)) }
+                group.addTask { [self] in ([account.id], nil, await self.fetchUsage(account)) }
             }
             for (key, accounts) in groups where force || accounts.contains(where: isDue) {
                 guard let account = accounts.first, let profile = profile(account) else { continue }
@@ -476,15 +491,18 @@ final class AppModel: PanelModel {
                     do { result = .success(try await reader.usage(profile: profile, account: key)) }
                     catch let error as UsageError { result = .failure(error) }
                     catch { result = .failure(.unexpected(error.localizedDescription)) }
-                    return (accounts.map(\.id), result)
+                    return (accounts.map(\.id), key, result)
                 }
             }
-            for await (ids, result) in group {
+            for await (ids, key, result) in group {
                 guard let result else { continue }
+                if let key, case .success(let snapshot) = result { claudeUsage[key] = snapshot }
                 for id in ids {
                     lastFetch[id] = Date()
                     switch result {
-                    case .success(let snapshot): usage[id] = snapshot; problems[id] = nil
+                    case .success(let snapshot):
+                        if key == nil { usage[id] = snapshot }
+                        problems[id] = nil
                     case .failure(let error): problems[id] = error
                     }
                 }
@@ -573,7 +591,7 @@ final class AppModel: PanelModel {
         for account in claudeAccounts {
             guard let window = profile(account) else { continue }
             windows[account.id] = window
-            keys[account.id] = window.limitsAccount(addedAs: account.claude?.accountUuid)
+            keys[account.id] = account.claude.flatMap { window.limitsAccount(addedAs: $0) }
         }
         for account in accounts {
             var snapshot = usage[account.id]?.at(now)
@@ -581,6 +599,7 @@ final class AppModel: PanelModel {
             var needsSignIn = problems[account.id] == .needsSignIn
             if account.provider == .claude {
                 let key = keys[account.id]
+                snapshot = key.flatMap { claudeUsage[$0] }?.at(now)
                 let saved = key.flatMap { claudeAppUsage[$0] }.flatMap { ClaudeAppUsage.current($0, now: now) }
                 snapshot = UsageSnapshot.with(Array((key.flatMap { limitHits[$0] } ?? [:]).values), on: snapshot ?? saved, now: now)
                 error = problems[account.id].map { problem in
@@ -608,7 +627,17 @@ final class AppModel: PanelModel {
                 row.limitsGroup = keys[account.id]?.description
                 row.hasFolder = true
             }
-            if account.provider == .claude, let profile = windows[account.id] { row.pid = runningClaude[profile.dataDir.standardizedFileURL.path] }
+            if account.provider == .claude, let profile = windows[account.id] {
+                row.pid = runningClaude[profile.dataDir.standardizedFileURL.path]
+                row.profilePath = profile.dataDir.path
+                if let key = keys[account.id], let info = account.claude {
+                    row.membership = ControlMembership(accountUuid: key.account, organizationUuid: key.org,
+                        organizationName: info.organizationName, email: info.email,
+                        observedAccountUuid: profile.accountUuid, observedOrganizationUuid: profile.orgUuid,
+                        verified: claudeUsage[key] != nil && problems[account.id] == nil,
+                        selected: profile.requestedMembershipIsSelected(info))
+                }
+            }
             if account.provider == .codex { row.pid = runningCodex[account.id] }
             rows.append(row)
         }
@@ -682,6 +711,7 @@ final class AppModel: PanelModel {
         refreshRunning()
         if let pid = runningClaude[path] {
             rebuild()
+            try requireSelectedMembership(account)
             return ControlLaunchResult(id: id, label: account.label, status: .alreadyOpen, pid: pid)
         }
         openingNow.insert(id)
@@ -692,6 +722,7 @@ final class AppModel: PanelModel {
         let pid = try await claude.open(profile(current) ?? p, activate: false)
         refreshRunning()
         rebuild()
+        try requireSelectedMembership(current)
         return ControlLaunchResult(id: id, label: current.label, status: .opened, pid: pid)
     }
 
@@ -777,6 +808,50 @@ final class AppModel: PanelModel {
     func quit() { NSApplication.shared.terminate(nil) }
 
     // MARK: Adding
+
+    func importClaudeMemberships(_ id: UUID?) async throws {
+        guard !readOnly else { return }
+        let source: ClaudeAccountInfo
+        if let id {
+            guard let info = accounts.first(where: { $0.id == id })?.claude else { throw AppError.accountRemoved }
+            source = info
+        } else {
+            source = ClaudeAccountInfo()
+        }
+        let desktop = claude.resolve(source)
+        let memberships = try await claudeDesktop.memberships(profile: desktop)
+        guard !memberships.isEmpty else { throw UsageError.noPlan }
+        for membership in memberships {
+            let existing = accounts.firstIndex {
+                guard let info = $0.claude else { return false }
+                return info.accountUuid?.lowercased() == membership.accountUuid.lowercased()
+                    && info.organizationUuid?.lowercased() == membership.organizationUuid.lowercased()
+            }
+            let unpinned = accounts.firstIndex {
+                guard let info = $0.claude, info.organizationUuid == nil else { return false }
+                return claude.resolve(info).dataDir == desktop.dataDir
+                    && desktop.orgUuid?.lowercased() == membership.organizationUuid.lowercased()
+            }
+            let info = ClaudeAccountInfo(dataDir: source.dataDir, legacyConfigDir: source.legacyConfigDir,
+                cliConfigDir: source.cliConfigDir, accountUuid: membership.accountUuid,
+                organizationUuid: membership.organizationUuid, organizationName: membership.organizationName, email: membership.email)
+            if let i = existing ?? unpinned {
+                // Keep the profile and migration state of an already saved membership.
+                accounts[i].claude?.accountUuid = info.accountUuid
+                accounts[i].claude?.organizationUuid = info.organizationUuid
+                accounts[i].claude?.organizationName = info.organizationName
+                accounts[i].claude?.email = info.email
+            } else {
+                let label = membership.plan == "Max" ? "Personal Max" : membership.organizationName
+                let account = Account(provider: .claude, label: label, color: nextColor(), claude: info)
+                accounts.insert(account, at: (accounts.lastIndex { $0.provider == .claude }).map { $0 + 1 } ?? 0)
+            }
+        }
+        save()
+        watchCards()
+        refreshRunning()
+        await refreshUsage(force: true)
+    }
 
     func addClaude(label: String) async throws {
         let id = UUID()
@@ -918,6 +993,7 @@ struct Pending: Equatable, Sendable {
 }
 
 enum AppError: LocalizedError {
+    case selectMembership(String)
     case claudeWontQuit
     case keyRejected(String)
     case migrationFailed
@@ -926,6 +1002,7 @@ enum AppError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .selectMembership(let name): "Select \(name) in Claude’s account menu. This window is using another membership."
         case .claudeWontQuit: "Claude didn't quit. Finish or stop its running tasks and try again."
         case .keyRejected(let name): "\(name) didn't accept this key."
         case .migrationFailed: "Couldn't move this profile's history into ~/.claude, so it wasn't opened on the shared folder."
