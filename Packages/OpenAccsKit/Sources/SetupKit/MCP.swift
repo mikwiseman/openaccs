@@ -532,6 +532,21 @@ public enum MCPSetup {
          ("headersHelper", a.headersHelper != b.headersHelper), ("timeout", a.timeoutMs != b.timeoutMs)].filter(\.1).map(\.0)
     }
 
+    /// Read the shared server names and hosts without waiting for a full cross-app setup scan.
+    public static func claudeLoginServers(_ context: SetupContext) -> [String: String] {
+        var hosts = [String: String]()
+        for (name, value) in readClaude(context)?.servers ?? [:] {
+            guard let entry = value as? [String: Any], name.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9_-]*/) != nil,
+                  ["http", "streamable-http", "sse"].contains(entry["type"] as? String ?? "http"),
+                  entry["command"] == nil, entry["headersHelper"] == nil, entry["disabled"] as? Bool != true,
+                  entry["headers"] == nil || (entry["headers"] as? [String: String])?.isEmpty == true,
+                  let text = entry["url"] as? String, !holdsKey(url: text),
+                  let url = URL(string: text), url.scheme == "https" else { continue }
+            hosts[name] = url.host
+        }
+        return hosts
+    }
+
     // MARK: Reading and writing
 
     /// What OpenAccs reads from Claude: its user-scope servers, how many projects have a server of each name, and
@@ -547,7 +562,8 @@ public enum MCPSetup {
         var config = ClaudeConfig()
         let file = context.url(".claude.json")
         if let data = try? Data(contentsOf: file) {
-            guard let object = JSON.object(data) else { return nil }
+            guard let object = JSON.object(data),
+                  object["mcpServers"] == nil || object["mcpServers"] is [String: [String: Any]] else { return nil }
             config.servers = object["mcpServers"] as? [String: Any] ?? [:]
             for project in (object["projects"] as? [String: Any] ?? [:]).values {
                 for name in ((project as? [String: Any])?["mcpServers"] as? [String: Any] ?? [:]).keys { config.projects[name, default: 0] += 1 }

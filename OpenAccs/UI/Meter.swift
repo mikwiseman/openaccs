@@ -6,17 +6,20 @@ import OpenAccsCore
 struct Meter: View {
     let window: UsageWindow
     let now: Date
+    let showsResetColumn: Bool
 
     static let nameWidth: CGFloat = 22
     static let leftWidth: CGFloat = 62
     static let resetWidth: CGFloat = 56
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text(UsageText.window(window))
+        GridRow {
+            Text(window.meterTitle)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: Self.nameWidth, alignment: .leading)
+                .lineLimit(1)
+                .padding(.trailing, 6)
+                .frame(minWidth: Self.nameWidth, alignment: .leading)
             if UsageText.isEmpty(window) {
                 empty
             } else {
@@ -37,8 +40,8 @@ struct Meter: View {
             Text("\(Text(UsageText.percentLeft(window)).foregroundStyle(tint)) \(Text("left").foregroundStyle(.secondary))")
                 .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                 .frame(width: Self.leftWidth, alignment: .trailing)
-            if let reset = UsageText.reset(window.resetsAt, now: now) {
-                Text(reset)
+            if showsResetColumn {
+                Text(UsageText.reset(window.resetsAt, now: now) ?? "")
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(width: Self.resetWidth, alignment: .trailing)

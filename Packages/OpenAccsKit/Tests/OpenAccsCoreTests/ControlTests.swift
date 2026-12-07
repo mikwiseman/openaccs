@@ -371,6 +371,23 @@ private final class Flag: @unchecked Sendable {
 // MARK: Text and JSON
 
 @Suite struct StatusTextTests {
+    @Test func antigravityGroupsAreVisibleAndBestUsesGeminiQuota() throws {
+        let row = ControlAccount(id: UUID(), provider: .antigravity, label: "Work", state: .active,
+                                 usage: UsageSnapshot(windows: [
+                                    UsageWindow(kind: .fiveHour, usedPercent: 25),
+                                    UsageWindow(kind: .weekly, usedPercent: 50),
+                                    UsageWindow(kind: .weekly, label: "Claude/GPT", usedPercent: 100)
+                                 ], asOf: now, source: "Antigravity"))
+        let output = text().render(row, number: 1)
+        #expect(output.contains("Gemini · 5h"))
+        #expect(output.contains("Gemini · 7d"))
+        #expect(output.contains("Claude/GPT · 7d"))
+        #expect(row.roomLeft == 50)
+        #expect(PanelSection(row.provider) == .limits)
+        let saved = Account(provider: .antigravity, label: "Work", createdAt: now, antigravityEmail: "one@example.com")
+        #expect(try JSON.decoder.decode(Account.self, from: JSON.encoder.encode(saved)) == saved)
+    }
+
     let utc = TimeZone(identifier: "UTC")!
     /// Tuesday 2026-10-20 10:00 UTC.
     let now = Date(timeIntervalSince1970: 1_792_490_400)

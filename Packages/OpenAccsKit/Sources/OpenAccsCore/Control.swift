@@ -12,7 +12,7 @@ public struct ControlRequest: Codable, Sendable, Equatable {
 
     /// What `add` adds.
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case claude, codex, grok, grokBot = "grok-bot", kimi, zai
+        case claude, codex, antigravity, grok, grokBot = "grok-bot", kimi, zai
     }
 
     public var command: Command

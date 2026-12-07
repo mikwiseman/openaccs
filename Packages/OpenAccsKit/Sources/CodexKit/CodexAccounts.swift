@@ -104,17 +104,27 @@ public actor CodexAccounts {
             try share(name, from: source, in: home)
         }
 
-        // Codex discovers these built-in catalogs under CODEX_HOME even when the package cache
-        // is populated. Seed them once, then let each native updater own its checkout and locks.
+        // Codex loads bundled services only from inside its profile. Seed its catalogs
+        // and bundled cache once, then let the profile's updater own them.
         let fm = FileManager.default
-        for name in [".tmp/bundled-marketplaces", ".tmp/plugins", ".tmp/plugins.sha"] {
+        let bundledCache = "plugins/cache/openai-bundled"
+        for name in [".tmp/bundled-marketplaces", ".tmp/plugins", ".tmp/plugins.sha", bundledCache] {
             let catalog = source.appending(path: name), destination = home.appending(path: name)
-            guard fm.fileExists(atPath: catalog.path), !fm.fileExists(atPath: destination.path) else { continue }
+            let sharedLink = name == bundledCache && (try? fm.destinationOfSymbolicLink(atPath: destination.path)) == catalog.path
+            guard fm.fileExists(atPath: catalog.path), sharedLink || !fm.fileExists(atPath: destination.path) else { continue }
             let parent = destination.deletingLastPathComponent()
             try fm.createDirectory(at: parent, withIntermediateDirectories: true)
             let staged = parent.appending(path: ".openaccs-catalog-\(UUID().uuidString)")
             defer { try? fm.removeItem(at: staged) }
             try fm.copyItem(at: catalog, to: staged)
+            if sharedLink {
+                // Swap the old OpenAccs link for the complete directory while live chats use it.
+                guard (try? fm.destinationOfSymbolicLink(atPath: destination.path)) == catalog.path else { continue }
+                guard renamex_np(staged.path, destination.path, UInt32(RENAME_SWAP)) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                continue
+            }
             do { try fm.moveItem(at: staged, to: destination) }
             catch let error as CocoaError where error.code == .fileWriteFileExists { continue }
         }
@@ -128,6 +138,7 @@ public actor CodexAccounts {
                 markets.insert(name)
             }
         }
+        markets.remove("openai-bundled")
         for market in markets where !market.isEmpty && !market.hasPrefix(".") && !market.contains("/") {
             try share("plugins/cache/\(market)", from: source, in: home)
         }

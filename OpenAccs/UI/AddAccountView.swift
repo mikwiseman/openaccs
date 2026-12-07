@@ -83,6 +83,12 @@ struct AddAccountView: View {
                 Hint("macwindow.on.rectangle", "Each account opens in its own window.")
             }
             action("Sign in with ChatGPT", waiting: "Waiting for the browser…") { try await model.addCodex() }
+        case .antigravity:
+            hints {
+                Hint("person.crop.circle", "Open Antigravity and sign in with the Google account you want to add.")
+                Hint("gauge.with.dots.needle.50percent", "Gemini 4 Neon shares the five-hour and weekly Gemini limits.")
+            }
+            action("Add signed-in account", waiting: "Reading Antigravity…") { try await model.addAntigravity() }
         case .grok:
             grok
         case .kimi:

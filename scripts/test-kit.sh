@@ -4,7 +4,7 @@ set -uo pipefail
 kit=$1
 scratch=${2:-/tmp/openaccs-build-$kit}
 cd "${0:A:h}/../Packages/OpenAccsKit"
-log=$(swift build --scratch-path "$scratch" --target "${kit}Tests" 2>&1)
+log=$(swift build --jobs 2 --scratch-path "$scratch" --target "${kit}Tests" 2>&1)
 if (( $? != 0 )); then
   print -r -- "$log" | grep -E "error|warning: " | sort -u
   echo "build failed"

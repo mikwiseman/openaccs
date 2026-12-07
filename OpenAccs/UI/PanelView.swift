@@ -114,12 +114,12 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Add your first account").font(.system(size: 13, weight: .semibold))
-                Text("Switch between Claude and Codex accounts and see what's left on each. Grok, Kimi and Z.ai show their limits too.")
+                Text("Switch Claude and Codex accounts, or track your usage limits.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6) {
                 ForEach(Provider.allCases, id: \.self) { provider in
                     Button(provider.displayName) { adding = provider }
                         .buttonStyle(.pill)

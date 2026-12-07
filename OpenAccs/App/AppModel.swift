@@ -60,6 +60,7 @@ final class AppModel: PanelModel {
     private let kimi: KimiUsage
     private let grokBot: GrokBotUsage
     private let grokCLI: GrokCLI
+    private let antigravity: AntigravityUsage
     /// Snapshot mode: read everything, write nothing, start nothing.
     private let readOnly: Bool
 
@@ -117,6 +118,7 @@ final class AppModel: PanelModel {
         kimi = KimiUsage(http: http)
         grokBot = GrokBotUsage(paths: paths)
         grokCLI = GrokCLI(paths: paths)
+        antigravity = AntigravityUsage(paths: paths)
         lastClaude = defaults.string(forKey: "lastClaude").flatMap(UUID.init)
         if let data = defaults.data(forKey: "panelOrder"), let order = try? JSON.decoder.decode(PanelOrder.self, from: data) {
             panelOrder = order
@@ -159,7 +161,7 @@ final class AppModel: PanelModel {
         }
     }
 
-    /// First launch: add what is already on this Mac (Claude profiles, the Codex login, Grok Bot).
+    /// First launch: add profiles and signed-in apps already on this Mac.
     private func discover() async {
         for (i, found) in claude.discover().enumerated() {
             accounts.append(Account(provider: .claude, label: found.label, color: i % AccountColor.all.count,
@@ -169,6 +171,7 @@ final class AppModel: PanelModel {
             accounts.append(Account(provider: .grok, label: "Grok Bot", color: nextColor(),
                                     grok: GrokAccountInfo(source: .grokBot, botAccount: bot)))
         }
+        if let emails = try? await antigravity.accounts() { rememberAntigravity(emails) }
         save()
     }
 
@@ -546,7 +549,9 @@ final class AppModel: PanelModel {
                     case .success(let snapshot):
                         if key == nil { usage[id] = snapshot }
                         problems[id] = nil
-                    case .failure(let error): problems[id] = error
+                    case .failure(let error):
+                        problems[id] = error
+                        if accounts.contains(where: { $0.id == id && $0.provider == .antigravity }) { usage[id] = nil }
                     }
                 }
             }
@@ -572,7 +577,7 @@ final class AppModel: PanelModel {
     private func isDue(_ account: Account) -> Bool {
         let interval: TimeInterval = switch account.provider {
         case .grok: account.grok?.source == .grokBot ? 60 : 900
-        case .claude, .codex, .kimi, .zai: 300
+        case .claude, .codex, .antigravity, .kimi, .zai: 300
         }
         return Date().timeIntervalSince(lastFetch[account.id] ?? .distantPast) >= interval
     }
@@ -594,6 +599,9 @@ final class AppModel: PanelModel {
         case .codex:
             guard let info = account.codex else { throw UsageError.notConnected }
             return try await codex.usage(info, refresh: !readOnly)
+        case .antigravity:
+            guard let email = account.antigravityEmail else { throw UsageError.notConnected }
+            return try await antigravity.usage(email: email)
         case .zai:
             return try await zai.fetch(apiKey: try apiKey(account), region: region(account))
         case .kimi:
@@ -637,7 +645,7 @@ final class AppModel: PanelModel {
             keys[account.id] = account.claude.flatMap { window.limitsAccount(addedAs: $0) }
         }
         for account in accounts {
-            var snapshot = usage[account.id]?.at(now)
+            var snapshot = account.provider == .antigravity ? usage[account.id] : usage[account.id]?.at(now)
             var error = errorText(problems[account.id], account: account, hasUsage: snapshot != nil)
             var needsSignIn = problems[account.id] == .needsSignIn
             if account.provider == .claude {
@@ -664,7 +672,8 @@ final class AppModel: PanelModel {
             }
             var row = PanelRow(
                 id: account.id, provider: account.provider, label: account.label, color: account.color,
-                plan: Self.plan(snapshot?.plan ?? account.claude?.plan ?? account.codex?.plan?.capitalized, label: account.label),
+                plan: account.provider == .antigravity ? snapshot?.plan :
+                    Self.plan(snapshot?.plan ?? account.claude?.plan ?? account.codex?.plan?.capitalized, label: account.label),
                 state: state(of: account, window: windows[account.id], usage: snapshot),
                 usage: snapshot, error: error, needsSignIn: needsSignIn
             )
@@ -703,7 +712,7 @@ final class AppModel: PanelModel {
         switch account.provider {
         case .claude: (window.map(isRunning) ?? false) ? .running : .idle
         case .codex: runningCodex[account.id] != nil ? .running : .idle
-        case .grok, .kimi, .zai: usage != nil ? .active : .idle
+        case .antigravity, .grok, .kimi, .zai: usage != nil ? .active : .idle
         }
     }
 
@@ -791,6 +800,12 @@ final class AppModel: PanelModel {
             rebuild()
             lastFetch[id] = nil
             await refreshUsage(force: false)
+        case .antigravity:
+            guard !Paths.isOverridden else { throw AppError.testHome }
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: BundleIDs.antigravity) else {
+                throw UsageError.unexpected("Install Google Antigravity to open this account.")
+            }
+            _ = try await NSWorkspace.shared.openApplication(at: app, configuration: .init())
         case .grok, .kimi, .zai:
             if let url = usagePage(account) { NSWorkspace.shared.open(url) }
         }
@@ -915,6 +930,25 @@ final class AppModel: PanelModel {
         await refreshUsage(force: true)
     }
 
+    func addAntigravity() async throws {
+        let emails = try await antigravity.accounts()
+        try Task.checkCancellation()
+        // A refresh in progress may have captured its accounts before this import.
+        while isRefreshing { try await Task.sleep(for: .milliseconds(100)) }
+        rememberAntigravity(emails)
+        save()
+        rebuild()
+        await refreshUsage(force: false)
+    }
+
+    private func rememberAntigravity(_ emails: [String]) {
+        // A new desktop login may have replaced one whose last reading is still recent.
+        for account in accounts where account.provider == .antigravity { lastFetch[account.id] = nil }
+        for email in emails where !accounts.contains(where: { $0.antigravityEmail == email }) {
+            accounts.append(Account(provider: .antigravity, label: email, color: nextColor(), antigravityEmail: email))
+        }
+    }
+
     func addGrokCLI() async throws {
         let id = UUID()
         let home = grokCLI.home(for: id)
@@ -990,7 +1024,7 @@ final class AppModel: PanelModel {
         case .grok: URL(string: "https://grok.com")
         case .kimi: URL(string: account.apiKey?.region == "china" ? "https://www.kimi.com/code/console" : "https://www.kimi.ai/code/console")
         case .zai: URL(string: account.apiKey?.region == "china" ? "https://open.bigmodel.cn" : "https://z.ai/manage-apikey/subscription")
-        case .claude, .codex: nil
+        case .claude, .codex, .antigravity: nil
         }
     }
 
@@ -1041,7 +1075,7 @@ enum AppError: LocalizedError {
         case .claudeWontQuit: "Claude didn't quit. Finish or stop its running tasks and try again."
         case .keyRejected(let name): "\(name) didn't accept this key."
         case .migrationFailed: "Couldn't move this profile's history into ~/.claude, so it wasn't opened on the shared folder."
-        case .testHome: "Codex doesn't open with a test home (OPENACCS_HOME)."
+        case .testHome: "Desktop apps don't open with a test home (OPENACCS_HOME)."
         case .accountRemoved: "That account is no longer in OpenAccs."
         }
     }

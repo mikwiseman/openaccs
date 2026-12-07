@@ -3,6 +3,26 @@ import Testing
 @testable import SetupKit
 
 @Suite struct MCPTests {
+    @Test func signInOnlyOffersClaudeUserServersWithBrowserAuth() throws {
+        let home = try SetupHome()
+        try home.write(".claude.json", """
+        {
+          "mcpServers": {
+            "stripe": {"type":"http","url":"https://mcp.stripe.com"},
+            "stream": {"type":"sse","url":"https://example.org/events"},
+            "local": {"command":"example"},
+            "static": {"type":"http","url":"https://example.org","headers":{"Authorization":"Bearer abc"}},
+            "helper": {"type":"http","url":"https://example.org","headersHelper":"auth"},
+            "secret": {"type":"http","url":"https://example.org?api_key=private"},
+            "--help": {"type":"http","url":"https://example.org"}
+          },
+          "projects": {"/tmp":{"mcpServers":{"project":{"type":"http","url":"https://example.org"}}}}
+        }
+        """)
+        try home.write(".codex/config.toml", "[mcp_servers.codex]\nurl = \"https://example.org\"\n")
+        #expect(MCPSetup.claudeLoginServers(home.context()) == ["stream": "example.org", "stripe": "mcp.stripe.com"])
+    }
+
     @Test func claudeChangeRejectsAnEditAfterReview() throws {
         let home = try SetupHome()
         try home.write(".codex/config.toml", "[mcp_servers.sample]\ncommand = \"codex-server\"\n")

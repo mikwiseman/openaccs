@@ -27,7 +27,7 @@ struct AccountRow: View {
     enum Confirm { case restartClaude, remove }
 
     private var color: Color { AccountColor.color(row.color) }
-    private var meters: [UsageWindow] { UsageText.meters(row.usage) }
+    private var meters: [UsageWindow] { UsageText.meters(row.usage, for: row.provider) }
     private var staleNote: String? {
         guard let usage = row.usage else { return nil }
         if row.provider == .claude, now.timeIntervalSince(usage.asOf) > 300 { return "Usage is stale" }
@@ -45,8 +45,9 @@ struct AccountRow: View {
         VStack(alignment: .leading, spacing: 6) {
             header
             if !meters.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(meters, id: \.kind) { Meter(window: $0, now: now) }
+                let showsResetColumn = meters.contains { $0.resetsAt != nil }
+                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 5) {
+                    ForEach(meters, id: \.meterTitle) { Meter(window: $0, now: now, showsResetColumn: showsResetColumn) }
                 }
                 .padding(.leading, Self.indent)
                 // Old numbers fade, so nobody picks an account on a guess.
@@ -116,6 +117,7 @@ struct AccountRow: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .fixedSize(horizontal: row.provider == .antigravity, vertical: false)
                     }
                 }
                 .allowsHitTesting(false)
@@ -140,7 +142,8 @@ struct AccountRow: View {
                     .allowsHitTesting(false)
             }
             if let plan = row.plan {
-                Chip(text: plan).allowsHitTesting(false)
+                let chip = row.provider == .antigravity && plan.hasPrefix("Google AI ") ? String(plan.dropFirst("Google AI ".count)) : plan
+                Chip(text: chip).allowsHitTesting(false)
             }
             Menu { menu } label: {
                 Image(systemName: "ellipsis")
@@ -165,7 +168,7 @@ struct AccountRow: View {
             if row.membership?.selected == false { "Other membership" }
             else { row.state == .running ? "Open" : "Closed" }
         case .codex: row.state == .idle ? "Closed" : "Open"
-        case .grok, .kimi, .zai: nil
+        case .antigravity, .grok, .kimi, .zai: nil
         }
     }
 
@@ -186,7 +189,7 @@ struct AccountRow: View {
                 Text(signedOutNote).foregroundStyle(.orange).allowsHitTesting(false)
                 separator
                 Button(usesKey ? "Replace key" : "Sign in") {
-                    if row.provider == .codex { tap() } else { signIn(row) }
+                    if row.provider == .codex || row.provider == .antigravity { tap() } else { signIn(row) }
                 }
                     .buttonStyle(.inlineLink)
             }
@@ -213,7 +216,7 @@ struct AccountRow: View {
     private var signedOutNote: String {
         switch row.provider {
         case .kimi, .zai: row.error ?? "Key no longer works"
-        case .claude, .codex, .grok: "Signed out"
+        case .claude, .codex, .antigravity, .grok: "Signed out"
         }
     }
 
@@ -245,6 +248,7 @@ struct AccountRow: View {
         switch row.provider {
         case .claude: "OpenAccs forgets it. The Claude profile and its history stay on disk."
         case .codex: "OpenAccs forgets it. Its Codex profile and history stay on disk."
+        case .antigravity: "OpenAccs stops tracking this Google account."
         case .grok, .kimi, .zai: "OpenAccs forgets this account and its saved key."
         }
     }
@@ -292,7 +296,12 @@ struct AccountRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-        Button(row.provider == .claude ? (row.state == .running ? "Show window" : "Open Claude") : row.provider == .codex ? "Open Codex" : "View usage", action: tap)
+        let openTitle = switch row.provider {
+        case .claude: row.state == .running ? "Show window" : "Open Claude"
+        case .codex, .antigravity: "Open \(row.provider.displayName)"
+        default: "View usage"
+        }
+        Button(openTitle, action: tap)
         if row.provider == .claude {
             Button("Discover memberships") {
                 run("Reading memberships…") { try await model.importClaudeMemberships(row.id) }

@@ -1,3 +1,4 @@
+import ClaudeKit
 import Foundation
 import Observation
 import SetupKit
@@ -9,7 +10,9 @@ final class SetupModel {
     private(set) var history: [HistoryEntry] = []
     private(set) var isScanning = false
     private(set) var isApplying = false
-    /// After Apply: one line for what was done and one per change left alone.
+    private(set) var claudeServers: [String: String] = [:]
+    private(set) var connecting: Task<Void, Never>?
+    /// Feedback from a setup change or connector sign-in.
     private(set) var outcome: [String] = []
     /// The last Undo that wasn't done, and why, for its row in History.
     private(set) var failedUndo: (id: UUID, reason: String)?
@@ -23,8 +26,9 @@ final class SetupModel {
     }
 
     /// For snapshots: fixed reports, no files read.
-    init(demo reports: [AreaReport]) {
+    init(demo reports: [AreaReport], claudeServers: [String: String] = [:]) {
         self.reports = reports
+        self.claudeServers = claudeServers
         makeContext = { SetupContext(home: URL(filePath: "/nonexistent"), claudeProfiles: [], isRunning: { _ in false }, run: { _ in nil }) }
         scanner = { _ in reports }
     }
@@ -37,11 +41,32 @@ final class SetupModel {
 
     func report(_ area: SetupArea) -> AreaReport? { reports.first { $0.area == area } }
 
+    func connect(_ name: String) {
+        guard connecting == nil, !isApplying, let host = claudeServers[name] else { return }
+        let context = makeContext()
+        guard context.home == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL else { return }
+        outcome = ["Connecting Claude Code to \(name)… Approve the request in your browser if asked."]
+        connecting = Task {
+            defer { connecting = nil }
+            do {
+                try await ClaudeCodeCLI(paths: context.paths).connectMCP(name, host: host)
+                outcome = ["\(name) connected. Reopen any Claude chat still asking you to sign in."]
+            } catch is CancellationError {
+                outcome = []
+            } catch {
+                outcome = [error.localizedDescription]
+            }
+        }
+    }
+
     func refresh() async {
         guard !isScanning else { return }
         isScanning = true
         defer { isScanning = false }
         let context = makeContext(), scanner = self.scanner
+        if context.home == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL {
+            claudeServers = await Task.detached { MCPSetup.claudeLoginServers(context) }.value
+        }
         reports = await Task.detached { scanner(context) }.value
         history = SetupApplier(context: context).history()
     }
