@@ -15,7 +15,7 @@ struct SetupView: View {
     private var areas: [SetupArea] { [SetupArea.instructions, .skills, .mcp, .antigravity].filter { model.report($0) != nil } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: model.outcome.isEmpty ? 28 : 12) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your setup, everywhere.")
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -51,6 +51,7 @@ struct SetupView: View {
                     }
                 }
             }
+            .disabled(model.connecting != nil)
             Spacer(minLength: 0)
             if let outcome = model.outcome.first {
                 Text(outcome).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -58,18 +59,35 @@ struct SetupView: View {
             }
             GlassEffectContainer(spacing: 16) {
                 HStack(spacing: 12) {
-                    Button("Details…") { showsDetails = true }.buttonStyle(.glass)
-                    Spacer()
-                    if model.isScanning || model.isApplying {
+                    if let connecting = model.connecting {
                         ProgressView().controlSize(.small)
-                    } else if ready {
-                        Label("You're all set", systemImage: "checkmark.circle")
-                            .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Cancel") { connecting.cancel() }.buttonStyle(.glass)
                     } else {
-                        Button(model.changes.isEmpty ? "Review details…" : "Review setup…") {
-                            if model.changes.isEmpty { showsDetails = true } else { reviewing = Self.defaultSelection(model) }
+                        Button("Details…") { showsDetails = true }.buttonStyle(.glass)
+                        if !model.claudeServers.isEmpty {
+                            Menu("Connect Claude") {
+                                ForEach(model.claudeServers.keys.sorted(), id: \.self) { name in
+                                    Button(name) { model.connect(name) }
+                                }
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.glass)
+                            .fixedSize()
+                            .disabled(model.isApplying)
                         }
+                        Spacer()
+                        if model.isScanning || model.isApplying {
+                            ProgressView().controlSize(.small)
+                        } else if !ready {
+                            Button(model.changes.isEmpty ? "Review details…" : "Review setup…") {
+                                if model.changes.isEmpty { showsDetails = true } else { reviewing = Self.defaultSelection(model) }
+                            }
                             .buttonStyle(.glassProminent)
+                        } else if model.outcome.isEmpty {
+                            Label("You're all set", systemImage: "checkmark.circle")
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .controlSize(.large)

@@ -42,7 +42,8 @@ enum Snapshot {
                 .frame(width: 900, height: 620))
         } else if args.contains("--setup") {
             let reports = args.contains("--demo") ? SetupModel.demoReports : OneSetup.scan(SetupService.context())
-            let setup = SetupModel(demo: reports)
+            let servers = args.contains("--demo") ? ["stripe": "mcp.stripe.com"] : MCPSetup.claudeLoginServers(SetupService.context())
+            let setup = SetupModel(demo: reports, claudeServers: servers)
             root = args.contains("--review")
                 ? AnyView(ReviewSheet(model: setup, selected: Set(setup.reports.recommendedChanges.map(\.id))) {})
                 : AnyView(SetupView(model: setup).frame(width: 520, height: 440))

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct ProcessResult: Sendable {
     public var status: Int32
@@ -59,8 +60,26 @@ public enum ProcessRunner {
         let collector = OutputCollector()
         out.fileHandleForReading.readabilityHandler = { h in collector.appendOut(h.availableData) }
         err.fileHandleForReading.readabilityHandler = { h in collector.appendErr(h.availableData) }
+        let status: Int32
+        do {
+            defer {
+                out.fileHandleForReading.readabilityHandler = nil
+                err.fileHandleForReading.readabilityHandler = nil
+            }
+            status = try await waitForExit(process, timeout: timeout) {
+                if let stdin { try? input.fileHandleForWriting.write(contentsOf: stdin) }
+                try? input.fileHandleForWriting.close()
+            }
+        }
+        collector.appendOut(out.fileHandleForReading.readDataToEndOfFile())
+        collector.appendErr(err.fileHandleForReading.readDataToEndOfFile())
+        return ProcessResult(status: status, stdout: collector.out, stderr: collector.err)
+    }
 
-        // Cancelling the calling task (e.g. the user pressed Cancel during a sign-in) ends the child.
+    /// Cancelling the calling task (e.g. the user pressed Cancel during a sign-in) ends the child.
+    package static func waitForExit(_ process: Process, timeout: Duration, afterLaunch: () -> Void = {}) async throws -> Int32 {
+        try Task.checkCancellation()
+        let timedOut = OSAllocatedUnfairLock(initialState: false)
         let status: Int32 = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { cont in
                 process.terminationHandler = { p in cont.resume(returning: p.terminationStatus) }
@@ -72,12 +91,11 @@ public enum ProcessRunner {
                     return
                 }
                 if Task.isCancelled { process.terminate() }
-                if let stdin { try? input.fileHandleForWriting.write(contentsOf: stdin) }
-                try? input.fileHandleForWriting.close()
+                afterLaunch()
                 Task {
                     try? await Task.sleep(for: timeout)
                     if process.isRunning {
-                        collector.markTimedOut()
+                        timedOut.withLock { $0 = true }
                         process.terminate()
                     }
                 }
@@ -85,13 +103,9 @@ public enum ProcessRunner {
         } onCancel: {
             if process.isRunning { process.terminate() }
         }
-        out.fileHandleForReading.readabilityHandler = nil
-        err.fileHandleForReading.readabilityHandler = nil
-        collector.appendOut(out.fileHandleForReading.readDataToEndOfFile())
-        collector.appendErr(err.fileHandleForReading.readDataToEndOfFile())
-        if collector.timedOut { throw ProcessError.timedOut(executable.lastPathComponent) }
         try Task.checkCancellation()
-        return ProcessResult(status: status, stdout: collector.out, stderr: collector.err)
+        if timedOut.withLock({ $0 }) { throw ProcessError.timedOut(process.executableURL?.lastPathComponent ?? "process") }
+        return status
     }
 
     /// The current environment minus variables that would change which account a child CLI uses.
@@ -105,13 +119,11 @@ public enum ProcessRunner {
 
 private final class OutputCollector: @unchecked Sendable {
     private let lock = NSLock()
-    private var _out = Data(), _err = Data(), _timedOut = false
+    private var _out = Data(), _err = Data()
     func appendOut(_ d: Data) { lock.withLock { _out.append(d) } }
     func appendErr(_ d: Data) { lock.withLock { _err.append(d) } }
-    func markTimedOut() { lock.withLock { _timedOut = true } }
     var out: Data { lock.withLock { _out } }
     var err: Data { lock.withLock { _err } }
-    var timedOut: Bool { lock.withLock { _timedOut } }
 }
 
 /// A long-lived child speaking newline-delimited JSON over stdin/stdout
