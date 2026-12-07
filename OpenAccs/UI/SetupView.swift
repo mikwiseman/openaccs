@@ -12,18 +12,20 @@ struct SetupView: View {
 
     private var ready: Bool { model.changes.isEmpty && model.attention.isEmpty }
 
+    private var areas: [SetupArea] { [SetupArea.instructions, .skills, .mcp, .antigravity].filter { model.report($0) != nil } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your setup, everywhere.")
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
-                Text("The same instructions, skills and tools in Claude and Codex.")
+                Text(model.report(.antigravity) == nil ? "The same instructions, skills and tools in Claude and Codex." : "Share instructions, skills and tools across Claude, Codex and Antigravity.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
-                ForEach([SetupArea.instructions, .skills, .mcp], id: \.self) { area in
+                ForEach(areas, id: \.self) { area in
                     if let report = model.report(area) {
                         Button { showsDetails = true } label: {
                             HStack(spacing: 12) {
@@ -41,11 +43,11 @@ struct SetupView: View {
                                 Image(systemName: report.changes.isEmpty && report.attention.isEmpty ? "checkmark" : "chevron.right")
                                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                             }
-                            .padding(.vertical, 15)
+                            .padding(.vertical, areas.count > 3 ? 10 : 15)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        if area != .mcp { Divider() }
+                        if area != areas.last { Divider() }
                     }
                 }
             }
@@ -139,6 +141,7 @@ struct SetupView: View {
         switch area {
         case .instructions: "text.alignleft"
         case .skills: "sparkles"
+        case .antigravity: "globe"
         default: "wrench.and.screwdriver"
         }
     }
@@ -166,6 +169,7 @@ private struct AreaRow: View {
                         }
                         Mark(presence: item.claude, product: "Claude")
                         Mark(presence: item.codex, product: "Codex")
+                        if let google = item.antigravity { Mark(presence: google, product: "Antigravity") }
                     }
                 }
             } label: { row }

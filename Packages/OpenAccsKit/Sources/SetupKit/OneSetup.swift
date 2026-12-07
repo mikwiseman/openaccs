@@ -15,13 +15,15 @@ public enum OneSetup {
         }) {
             skills.changes[i].requires.append("importSync.remove-copies")
         }
-        return [
+        var reports = [
             InstructionsSetup.scan(context),
             skills,
             MCPSetup.scan(context),
             DefaultsSetup.scan(context),
             imports,
         ]
+        if let google = AntigravitySetup.scan(context) { reports.append(google) }
+        return reports
     }
 }
 

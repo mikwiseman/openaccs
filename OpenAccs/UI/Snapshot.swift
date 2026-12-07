@@ -41,11 +41,8 @@ enum Snapshot {
             root = AnyView(InstructionsView(model: InstructionsModel(context: { SetupService.context() }))
                 .frame(width: 900, height: 620))
         } else if args.contains("--setup") {
-            let setup = args.contains("--demo") ? SetupModel(demo: SetupModel.demoReports)
-                : SetupModel(context: { SetupService.context() }, scan: OneSetup.scan)
-            Task { await setup.refresh() }
-            let deadline = Date().addingTimeInterval(60)
-            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } while (setup.isScanning || setup.reports.isEmpty) && Date() < deadline
+            let reports = args.contains("--demo") ? SetupModel.demoReports : OneSetup.scan(SetupService.context())
+            let setup = SetupModel(demo: reports)
             root = args.contains("--review")
                 ? AnyView(ReviewSheet(model: setup, selected: Set(setup.reports.recommendedChanges.map(\.id))) {})
                 : AnyView(SetupView(model: setup).frame(width: 520, height: 440))

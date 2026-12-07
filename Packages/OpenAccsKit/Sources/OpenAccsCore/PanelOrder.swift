@@ -7,7 +7,7 @@ public enum PanelSection: String, CaseIterable, Codable, Sendable {
         switch provider {
         case .claude: self = .claude
         case .codex: self = .codex
-        case .grok, .kimi, .zai: self = .limits
+        case .antigravity, .grok, .kimi, .zai: self = .limits
         }
     }
 

@@ -36,6 +36,29 @@ import Testing
         #expect(http.requests.count == 1)
     }
 
+    @Test func readsFableWeeklyLimitAlongsideTheAccountLimit() async throws {
+        let http = StubHTTPClient()
+        http.on("https://claude.ai/api/account", .init(json: #"{"uuid":"account-a","memberships":[{"organization":{"uuid":"org-a"}}]}"#))
+        http.on("https://claude.ai/api/organizations/org-a/usage", .init(json: """
+            {"seven_day":{"utilization":37},"limits":[
+              {"kind":"weekly_all","percent":37},
+              {"kind":"weekly_scoped","scope":{"model":{"display_name":"Fable"}},"is_active":false,"percent":0,"resets_at":"2026-12-01T12:00:00.123456Z"},
+              {"kind":"weekly_scoped","scope":{"model":{"display_name":"fable"}},"percent":0},
+              {"kind":"weekly_scoped","scope":{"model":{"display_name":"Opus"}},"percent":null},
+              {"kind":"weekly_scoped","scope":{"surface":"Claude Code"},"percent":8}
+            ]}
+            """))
+        let key = try #require(ClaudeAccountKey(account: "account-a", org: "org-a"))
+        let usage = try await ClaudeDesktopUsage(http: http).fetch(session: "sk-ant-test", account: key)
+        #expect(usage.windows.map(\.label) == [nil, "Fable"])
+        #expect(usage.window(.weekly)?.usedPercent == 37)
+        let fable = try #require(usage.windows.first { $0.label == "Fable" })
+        #expect(fable.kind == .weekly)
+        #expect(fable.usedPercent == 0)
+        let reset = try #require(fable.resetsAt)
+        #expect(abs(reset.timeIntervalSince1970 - 1_796_126_400.123456) < 0.01)
+    }
+
     @Test func expiredLoginAndRevokedMembershipHaveDifferentActions() async throws {
         let expired = StubHTTPClient()
         expired.on("https://claude.ai/api/account", .init(status: 401, json: "{}"))

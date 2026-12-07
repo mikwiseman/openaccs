@@ -547,7 +547,8 @@ public enum MCPSetup {
         var config = ClaudeConfig()
         let file = context.url(".claude.json")
         if let data = try? Data(contentsOf: file) {
-            guard let object = JSON.object(data) else { return nil }
+            guard let object = JSON.object(data),
+                  object["mcpServers"] == nil || object["mcpServers"] is [String: [String: Any]] else { return nil }
             config.servers = object["mcpServers"] as? [String: Any] ?? [:]
             for project in (object["projects"] as? [String: Any] ?? [:]).values {
                 for name in ((project as? [String: Any])?["mcpServers"] as? [String: Any] ?? [:]).keys { config.projects[name, default: 0] += 1 }

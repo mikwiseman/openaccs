@@ -239,7 +239,7 @@ public struct Room: Sendable, Equatable {
 }
 
 extension Provider {
-    /// The provider a user typed: "claude", "codex", "grok", "kimi", "zai" or "z.ai" (any case).
+    /// A provider name as typed on the command line (any case).
     public init?(cliName: String) {
         let name = cliName.lowercased()
         if name == "z.ai" { self = .zai; return }
@@ -349,19 +349,23 @@ public struct StatusText: Sendable {
         }
         let indent = String(repeating: " ", count: layout.numberWidth + 3)
         var lines = [head]
-        for w in a.mainWindows { lines.append(indent + meter(w)) }
+        let scoped = a.provider == .antigravity ? a.windows.filter { $0.label != nil } : []
+        for w in a.mainWindows + scoped {
+            lines.append(indent + meter(w, group: a.provider == .antigravity ? w.label ?? "Gemini" : nil))
+        }
         let notes = notes(a, number: number)
         if !notes.isEmpty { lines.append(indent + notes) }
         return lines
     }
 
     /// `5h  ━━━━━━━───   72% left · resets in 1h 12m`
-    func meter(_ w: ControlAccount.Window) -> String {
+    func meter(_ w: ControlAccount.Window, group: String? = nil) -> String {
         let empty = w.usedPercent >= 100
         let cells = empty || w.leftPercent <= 0 ? 0 : max(1, min(10, Int((w.leftPercent / 10).rounded())))
         let tone: Tone = empty ? .red : w.leftPercent < 21 ? .yellow : .plain   // 20% left or less, as shown
         let bar = paint(String(repeating: "━", count: cells), tone) + paint(String(repeating: "─", count: 10 - cells), .dim)
-        let name = Self.windowName(w).padding(toLength: 3, withPad: " ", startingAt: 0)
+        let duration = Self.windowName(w)
+        let name = group.map { "\($0) · \(duration)" } ?? duration.padding(toLength: 3, withPad: " ", startingAt: 0)
         var text = "\(paint(name, .dim)) \(bar)  " + paint(Self.left(w), tone)
         if let reset = reset(w.resetsAt, empty: empty) { text += paint(" · \(reset)", .dim) }
         return text

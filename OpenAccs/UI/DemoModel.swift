@@ -36,6 +36,7 @@ final class DemoModel: PanelModel {
                 usage: usage("Max", [
                     UsageWindow(kind: .fiveHour, usedPercent: 100, resetsAt: inMinutes(72)),
                     UsageWindow(kind: .weekly, usedPercent: 85, resetsAt: thu),
+                    UsageWindow(kind: .weekly, label: "Fable", usedPercent: 44, resetsAt: thu),
                 ], source: "Claude"),
                 limitsGroup: "demo-me", hasFolder: true
             ),
@@ -62,6 +63,7 @@ final class DemoModel: PanelModel {
                 ], resets: 1),
                 isBest: true
             ),
+            Self.antigravityRow(now),
             PanelRow(
                 id: UUID(), provider: .grok, label: "Grok", color: 7, plan: "SuperGrok", state: .active,
                 usage: usage("SuperGrok", [UsageWindow(kind: .weekly, usedPercent: 47, resetsAt: sat)],
@@ -214,6 +216,21 @@ final class DemoModel: PanelModel {
     func addCodex() async throws {
         try await Task.sleep(for: .seconds(3))
         throw DemoError("Sign-in was cancelled in the browser.")
+    }
+
+    private static func antigravityRow(_ now: Date) -> PanelRow {
+        let usage = UsageSnapshot(plan: "Google AI Ultra", windows: [
+            UsageWindow(kind: .fiveHour, usedPercent: 28, resetsAt: now.addingTimeInterval(9000)),
+            UsageWindow(kind: .weekly, usedPercent: 43, resetsAt: now.addingTimeInterval(4 * 86400)),
+            UsageWindow(kind: .fiveHour, label: "Claude/GPT", usedPercent: 10),
+            UsageWindow(kind: .weekly, label: "Claude/GPT", usedPercent: 20)
+        ], asOf: now, source: "Antigravity")
+        return PanelRow(id: UUID(), provider: .antigravity, label: "me@example.com", color: 1,
+                        plan: usage.plan, state: .active, usage: usage)
+    }
+
+    func addAntigravity() async throws {
+        if !rows.contains(where: { $0.provider == .antigravity }) { rows.append(Self.antigravityRow(Date())) }
     }
 
     func addGrokCLI() async throws {

@@ -34,6 +34,8 @@ public struct Paths: Sendable, Hashable {
     public var codexHome: URL { home.appending(path: ".codex", directoryHint: .isDirectory) }
     public var codexAuthFile: URL { codexHome.appending(path: "auth.json") }
 
+    public var antigravityDaemonDir: URL { home.appending(path: ".gemini/antigravity/daemon", directoryHint: .isDirectory) }
+
     // Grok
     public var grokBotPersistenceDir: URL { home.appending(path: "Library/Application Support/Grok Bot/sand-client-persistence", directoryHint: .isDirectory) }
     public var grokCLIHome: URL { home.appending(path: ".grok", directoryHint: .isDirectory) }
@@ -42,4 +44,5 @@ public struct Paths: Sendable, Hashable {
 public enum BundleIDs {
     public static let claude = "com.anthropic.claudefordesktop"
     public static let codex = "com.openai.codex"
+    public static let antigravity = "com.google.antigravity"
 }

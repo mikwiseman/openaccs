@@ -1,0 +1,14 @@
+{
+  "name": "openaccs",
+  "version": "0.2.1",
+  "description": "Run Claude and Codex by exact CLI account, with verified limits and recorded results.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "OpenAccs",
+    "shortDescription": "Accounts and local agents",
+    "developerName": "WaiWai",
+    "category": "Developer Tools"
+  }
+}

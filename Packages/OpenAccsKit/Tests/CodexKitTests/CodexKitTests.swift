@@ -109,6 +109,38 @@ import Testing
         #expect(try box.live() == Fake.auth("ana"))
     }
 
+    @Test func bundledBrowserResolvesInsideEachProfileAfterSetup() async throws {
+        let box = try Sandbox()
+        let fm = FileManager.default
+        let cache = "plugins/cache/openai-bundled"
+        let service = "browser/1/scripts/browser-service.mjs"
+        let shared = box.paths.codexHome.appending(path: cache)
+        try fm.createDirectory(at: shared.appending(path: service).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("bundled".utf8).write(to: shared.appending(path: service))
+        try Data("[marketplaces.openai-bundled]\nsource_type = \"local\"\nsource = \"/example\"\n".utf8)
+            .write(to: box.paths.codexHome.appending(path: "config.toml"))
+
+        for user in ["existing", "new"] {
+            let info = Fake.info(user)
+            try box.park(Fake.auth(user), as: user)
+            let profile = box.accounts.profileHome(info)
+            let local = profile.appending(path: cache)
+            if user == "existing" {
+                try fm.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.createSymbolicLink(at: local, withDestinationURL: shared)
+            }
+            _ = try await box.accounts.open(info, activate: false)
+            let file = local.appending(path: service)
+            let expected = profile.resolvingSymlinksInPath().appending(path: "\(cache)/\(service)")
+            try #require(file.resolvingSymlinksInPath().path == expected.path)
+            #expect(try Data(contentsOf: file) == Data("bundled".utf8))
+            try Data("profile update".utf8).write(to: file)
+            _ = try await box.accounts.open(info, activate: false)
+            #expect(try Data(contentsOf: file) == Data("profile update".utf8))
+            #expect(try Data(contentsOf: shared.appending(path: service)) == Data("bundled".utf8))
+        }
+    }
+
     @Test func launchSharesTheNativeDatabaseDirectoryAndKeepsAuthPrivate() throws {
         let box = try Sandbox()
         let home = box.accounts.profileHome(Fake.info("bob"))

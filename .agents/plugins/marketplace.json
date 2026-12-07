@@ -1,0 +1,10 @@
+{
+  "name": "openaccs-local",
+  "interface": {"displayName": "OpenAccs"},
+  "plugins": [{
+    "name": "openaccs",
+    "source": {"source": "local", "path": "./plugins/openaccs"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Developer Tools"
+  }]
+}

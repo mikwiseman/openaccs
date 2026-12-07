@@ -1,12 +1,13 @@
 import Foundation
 
 public enum Provider: String, Codable, CaseIterable, Sendable {
-    case claude, codex, grok, kimi, zai
+    case claude, codex, antigravity, grok, kimi, zai
 
     public var displayName: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .antigravity: "Antigravity"
         case .grok: "Grok"
         case .kimi: "Kimi"
         case .zai: "Z.ai"
@@ -26,11 +27,13 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var codex: CodexAccountInfo?
     public var apiKey: APIKeyAccountInfo?
     public var grok: GrokAccountInfo?
+    /// The Google login verified by Antigravity, independent of the editable row label.
+    public var antigravityEmail: String?
 
     public init(
         id: UUID = UUID(), provider: Provider, label: String, color: Int = 0, createdAt: Date = Date(),
         claude: ClaudeAccountInfo? = nil, codex: CodexAccountInfo? = nil,
-        apiKey: APIKeyAccountInfo? = nil, grok: GrokAccountInfo? = nil
+        apiKey: APIKeyAccountInfo? = nil, grok: GrokAccountInfo? = nil, antigravityEmail: String? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -41,6 +44,7 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
         self.codex = codex
         self.apiKey = apiKey
         self.grok = grok
+        self.antigravityEmail = antigravityEmail
     }
 }
 

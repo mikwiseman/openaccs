@@ -236,8 +236,8 @@ public struct ClaudeCodeCLI: Sendable {
         guard let limits = body["rate_limits"] as? [String: Any] else { throw UsageError.unexpected("Claude Code returned no limits") }
 
         var windows: [UsageWindow] = []
-        func add(_ value: Any?, _ kind: UsageWindow.Kind, _ label: String?) {
-            guard let window = value as? [String: Any], let used = JSON.double(window["utilization"]),
+        func add(_ value: Any?, _ kind: UsageWindow.Kind, _ label: String?, percentKey: String = "utilization") {
+            guard let window = value as? [String: Any], let used = JSON.double(window[percentKey]), used.isFinite,
                   !windows.contains(where: { $0.kind == kind && $0.label?.lowercased() == label?.lowercased() }) else { return }
             windows.append(UsageWindow(kind: kind, label: label, usedPercent: used, resetsAt: date(window["resets_at"])))
         }
@@ -247,6 +247,14 @@ public struct ClaudeCodeCLI: Sendable {
         add(limits["seven_day_sonnet"], .weekly, "Sonnet")
         for row in (limits["model_scoped"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] }) {
             if let name = row["display_name"] as? String, !name.isEmpty { add(row, .weekly, name) }
+        }
+        // The desktop usage endpoint nests weekly model limits under their scope.
+        for case let row as [String: Any] in limits["limits"] as? [Any] ?? [] {
+            guard row["kind"] as? String == "weekly_scoped", let scope = row["scope"] as? [String: Any],
+                  let model = scope["model"] as? [String: Any],
+                  let name = (model["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { continue }
+            add(row, .weekly, name, percentKey: "percent")
         }
 
         var credits: Credits?

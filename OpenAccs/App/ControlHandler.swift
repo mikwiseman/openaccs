@@ -93,6 +93,8 @@ final class ControlHandler {
             try await toTheEnd { try await model.addClaude(label: name) }
         case .codex:
             try await model.addCodex()
+        case .antigravity:
+            try await model.addAntigravity()
         case .grok:
             try await model.addGrokCLI()
         case .grokBot:
@@ -104,7 +106,7 @@ final class ControlHandler {
             guard !key.isEmpty else { throw Failure("No key given.") }
             try await model.addZai(key: key, region: region)
         case nil:
-            throw Failure("Add what? claude, codex, grok, grok-bot, kimi or zai.")
+            throw Failure("Add what? claude, codex, antigravity, grok, grok-bot, kimi or zai.")
         }
     }
 

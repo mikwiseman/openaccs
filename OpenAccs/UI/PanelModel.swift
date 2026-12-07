@@ -39,6 +39,7 @@ protocol PanelModel: AnyObject, Observable {
     func claudeCLIConnection(_ id: UUID) throws -> ClaudeCLIConnectionPlan
     /// `codex login` in the browser; returns when the account is saved.
     func addCodex() async throws
+    func addAntigravity() async throws
     func addGrokCLI() async throws
     func addGrokBot(account: String) async throws
     /// `region` is "global" or "china".
