@@ -6,6 +6,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.4</title>
+            <pubDate>Mon, 07 Dec 2026 10:47:57 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.4</sparkle:version>
+            <sparkle:shortVersionString>0.5.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Reconnect Claude Code tools
+
+If Stripe or another service keeps asking you to reconnect, open **Setup → Connect Claude** and choose the service. Approve the request in your browser. Claude Code receives the reply through a local connection, and OpenAccs checks that the service responds before showing success.
+
+- See Google Antigravity limits and share compatible tools, skills and instructions through Setup.
+- Use built-in browser tools in separate Codex profiles.
+- Check Claude CLI membership and available usage before running a task through the OpenAccs plugin.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.4/OpenAccs-0.5.4.zip" length="5920036" type="application/octet-stream" sparkle:edSignature="yk0nEdOzgaanNMueH1l1/zJbrewVlsv5wIwoHMSo2t5GU8DNXt3NgsV2GCo3sXubEu8PGsdKb3YfbevqXkKhBw=="/>
+        </item>
+        <item>
             <title>0.5.1</title>
             <pubDate>Tue, 10 Nov 2026 10:25:15 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -40,25 +57,9 @@ Claude limits may ask once for access to Claude Safe Storage in macOS Keychain. 
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.0/OpenAccs-0.5.0.zip" length="5247909" type="application/octet-stream" sparkle:edSignature="8asFK29SiHT/3GzgKu6i3h1VVlFOF6ah8VDPgk1TGw7ES32A/AZ3ENNXxcJ7+gnSvWHdkhteSJNfuDcza7NpDw=="/>
         </item>
-        <item>
-            <title>0.4.5</title>
-            <pubDate>Fri, 30 Oct 2026 06:58:49 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.4.5</sparkle:version>
-            <sparkle:shortVersionString>0.4.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[Claude limits now appear automatically from saved desktop measurements, with their age. OpenAccs reuses an existing Claude Code sign-in for live updates; connecting another account is optional.
-
-- Cleaner account rows, visible actions, and one Refresh limits button.
-- Named removal confirmation. Claude profiles and shared history stay on disk.
-- `openaccs launch <account>… --json` or `launch --all --json` opens missing profiles in the background and leaves running ones untouched, including concurrent requests.
-- New Claude profiles hide their menu-bar icon by default.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.4.5/OpenAccs-0.4.5.zip" length="5274272" type="application/octet-stream" sparkle:edSignature="A8OjyhRkr7luVwW06JGQsGkRZTaaiXQAqsZzRN1ci0Yx7lVLdIbhyMnYeQPsc4r9CnKYAZMxFgAKMAcKVUFAAA=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: G9pmUAobmPYunf1kwTf8F8r+4zPNemlOv2J0elRqOMpGyi8cn96MtTg9cGh7SbABHkBmV5QXeS0Qa8Lun8asCA==
-length: 4507
+edSignature: qPMsHUEZyDRigWnSl4WMH/SiaIj7k7+FN1VPaq+eiovv+ldL6KgnkyxDVJvMjTK96jds4RlGuRzQpTOs37jVCg==
+length: 4503
 -->
