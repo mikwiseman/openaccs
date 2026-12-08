@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The Settings window: General, and Setup (what Claude and Codex share).
+/// The Settings window: General, Connections (shared remote MCPs), and Setup.
 struct SettingsWindow: View {
     let model: any PanelModel
     let updater: AppUpdater
     let setup: SetupModel
+    let gateway: MCPGatewayController
     @AppStorage("settingsTab") private var tab = "general"
 
     var body: some View {
@@ -12,8 +13,12 @@ struct SettingsWindow: View {
             SettingsView(model: model, updater: updater)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag("general")
+            ConnectionsView(gateway: gateway, onOpenSetup: { tab = "setup" })
+                .frame(width: 520, height: 460)
+                .tabItem { Label("Connections", systemImage: "link") }
+                .tag("connections")
             SetupView(model: setup)
-                .frame(width: 520, height: 440)
+                .frame(width: 520, height: 460)
                 .tabItem { Label("Setup", systemImage: "square.stack.3d.up") }
                 .tag("setup")
         }

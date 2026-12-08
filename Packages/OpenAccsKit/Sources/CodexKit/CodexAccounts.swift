@@ -80,7 +80,7 @@ public actor CodexAccounts {
         if app.processID(home: home) != nil { return try await app.open(home: home, activate: activate) }
         // Native SQLite state is shared through CODEX_SQLITE_HOME. Share its supporting files
         // and writer locks as directories, never symlink individual SQLite/WAL files.
-        for name in ["sessions", "archived_sessions", "thread-writer-locks", "memories", "memories_v2", "attachments"] {
+        for name in ["sessions", "archived_sessions", "thread-writer-locks", "mcp-oauth-locks", "memories", "memories_v2", "attachments"] {
             let source = paths.codexHome.appending(path: name), destination = home.appending(path: name)
             try fm.createDirectory(at: source, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if destination.resolvingSymlinksInPath().standardizedFileURL == source.standardizedFileURL { continue }

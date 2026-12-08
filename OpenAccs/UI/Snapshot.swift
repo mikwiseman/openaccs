@@ -40,13 +40,15 @@ enum Snapshot {
         if args.contains("--instructions") {
             root = AnyView(InstructionsView(model: InstructionsModel(context: { SetupService.context() }))
                 .frame(width: 900, height: 620))
+        } else if args.contains("--connections") {
+            let gw = args.contains("--demo") ? MCPGatewayController(demo: MCPGatewayController.demoRows) : MCPGatewayController.shared
+            root = AnyView(ConnectionsView(gateway: gw, onOpenSetup: {}).frame(width: 520, height: 460))
         } else if args.contains("--setup") {
             let reports = args.contains("--demo") ? SetupModel.demoReports : OneSetup.scan(SetupService.context())
-            let servers = args.contains("--demo") ? ["stripe": "mcp.stripe.com"] : MCPSetup.claudeLoginServers(SetupService.context())
-            let setup = SetupModel(demo: reports, claudeServers: servers)
+            let setup = SetupModel(demo: reports)
             root = args.contains("--review")
                 ? AnyView(ReviewSheet(model: setup, selected: Set(setup.reports.recommendedChanges.map(\.id))) {})
-                : AnyView(SetupView(model: setup).frame(width: 520, height: 440))
+                : AnyView(SetupView(model: setup).frame(width: 520, height: 460))
         } else if args.contains("--settings") {
             root = AnyView(SettingsView(model: model, updater: AppUpdater.shared))
         } else {

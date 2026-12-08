@@ -18,7 +18,12 @@ enum CLI {
         var words = Array(args.dropFirst())
         if words.first == "cli" { words.removeFirst() }
         do {
-            if words.first == "antigravity-mcp" {
+            if words.first == "mcp-auth" {
+                guard let header = MCPGatewayState.authHeaderJSON(paths: Paths.current) else {
+                    throw Failure.error("OpenAccs MCP gateway hasn't initialized yet. Open OpenAccs first.")
+                }
+                print(header)
+            } else if words.first == "antigravity-mcp" {
                 guard words.count == 3 else { throw Failure.usage("Invalid Antigravity MCP connection.") }
                 let home = Paths.current.home
                 let context = SetupContext(home: home, claudeProfiles: [], isRunning: { _ in false },
@@ -85,6 +90,7 @@ private struct Command {
         case "rename": try rename()
         case "remove": try remove()
         case "setup": try setup()
+        case "mcp": try mcp()
         case "vps", "server": try vps()
         default: throw Failure.usage("Unknown command “\(name ?? "")”. Run openaccs help.")
         }
@@ -142,6 +148,8 @@ private struct Command {
             for change in chosen { print("  \(change.title)\(change.waitsFor == nil ? "" : " (skipped while its app is open)")") }
             if flags.contains("--dry-run") { return }
             try confirm("Apply \(chosen.count) change\(chosen.count == 1 ? "" : "s")?")
+            let secrets = KeychainSecretStore(service: Paths.isOverridden ? "is.wai.openaccs.test" : "is.wai.openaccs")
+            MCPGatewaySetup.importPendingSecretHeaders(context: context, secrets: secrets)
             let result = applier.apply(chosen)
             for entry in result.applied { print("Done: \(entry.title)") }
             for skipped in result.skipped { print("Not done: \(skipped.change.title), \(skipped.reason).") }
@@ -237,6 +245,52 @@ private struct Command {
 
     private func printJSON<T: Encodable>(_ value: T) throws {
         print(String(decoding: try JSON.encoder.encode(value), as: UTF8.self))
+    }
+
+    // MARK: Shared MCP Gateway
+
+    func mcp() throws {
+        try allow(["--json"])
+        switch args.first {
+        case nil, "list", "status":
+            let reply = try App.call(ControlRequest(.mcpStatus))
+            let servers = reply.mcpServers ?? []
+            if json { return try printJSON(servers) }
+            if let port = reply.mcpPort { print("OpenAccs MCP gateway: http://127.0.0.1:\(port)") }
+            guard !servers.isEmpty else { return print("No remote MCP servers routed yet. Run openaccs setup.") }
+            for s in servers {
+                let badge = switch s.status {
+                case .connected: "connected"
+                case .needsSignIn: "needs sign-in"
+                case .headerAuth: "header auth"
+                case .publicServer: "public"
+                }
+                print("  \(s.name.padding(toLength: 22, withPad: " ", startingAt: 0)) \(badge.padding(toLength: 15, withPad: " ", startingAt: 0)) \(s.url)")
+            }
+        case "login":
+            guard args.count == 2 else { throw Failure.usage("openaccs mcp login <name>") }
+            Terminal.note("Opening \(args[1]) sign-in in your browser…")
+            let reply = try App.call(ControlRequest(.mcpLogin, name: args[1]))
+            if json { return try printJSON(reply.mcpServers ?? []) }
+            print("\(args[1]) connected across Claude, Codex, and Antigravity.")
+        case "logout":
+            guard args.count == 2 else { throw Failure.usage("openaccs mcp logout <name>") }
+            let reply = try App.call(ControlRequest(.mcpLogout, name: args[1]))
+            if json { return try printJSON(reply.mcpServers ?? []) }
+            print("Signed out of \(args[1]).")
+        case "add":
+            guard args.count == 3 else { throw Failure.usage("openaccs mcp add <name> <url>") }
+            let reply = try App.call(ControlRequest(.mcpAdd, name: args[1], url: args[2]))
+            if json { return try printJSON(reply.mcpServers ?? []) }
+            print("Added \(args[1]). Run openaccs setup apply to route it across Claude, Codex, and Antigravity.")
+        case "remove":
+            guard args.count == 2 else { throw Failure.usage("openaccs mcp remove <name>") }
+            let reply = try App.call(ControlRequest(.mcpRemove, name: args[1]))
+            if json { return try printJSON(reply.mcpServers ?? []) }
+            print("Removed \(args[1]).")
+        default:
+            throw Failure.usage("openaccs mcp [list | login <name> | logout <name> | add <name> <url> | remove <name>] [--json]")
+        }
     }
 
     // MARK: Reading
@@ -531,6 +585,8 @@ private struct Command {
       openaccs setup apply [<id>…] [--dry-run] [--yes]
                                               apply the recommended (or the named) changes; undo from history
       openaccs setup history | undo <n>
+      openaccs mcp [list | login <name> | logout <name> | add <name> <url> | remove <name>] [--json]
+                                              shared remote MCP connections across Claude, Codex, and Antigravity
       openaccs vps user@host [--dry-run]      this Mac's setup on a server (each tool signs in there itself)
       openaccs help | version
 

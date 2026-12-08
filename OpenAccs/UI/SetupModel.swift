@@ -1,6 +1,6 @@
-import ClaudeKit
 import Foundation
 import Observation
+import OpenAccsCore
 import SetupKit
 
 /// What the Setup tab shows: the last scan of every area, History, and the outcome of the last Apply.
@@ -10,27 +10,31 @@ final class SetupModel {
     private(set) var history: [HistoryEntry] = []
     private(set) var isScanning = false
     private(set) var isApplying = false
-    private(set) var claudeServers: [String: String] = [:]
-    private(set) var connecting: Task<Void, Never>?
-    /// Feedback from a setup change or connector sign-in.
+    /// Feedback from a setup change.
     private(set) var outcome: [String] = []
     /// The last Undo that wasn't done, and why, for its row in History.
     private(set) var failedUndo: (id: UUID, reason: String)?
 
     @ObservationIgnored private let makeContext: @MainActor () -> SetupContext
     @ObservationIgnored private let scanner: @Sendable (SetupContext) -> [AreaReport]
+    @ObservationIgnored private let onApplied: (@MainActor () async -> Void)?
 
-    init(context: @escaping @MainActor () -> SetupContext, scan: @escaping @Sendable (SetupContext) -> [AreaReport]) {
+    init(
+        context: @escaping @MainActor () -> SetupContext,
+        scan: @escaping @Sendable (SetupContext) -> [AreaReport],
+        onApplied: (@MainActor () async -> Void)? = nil
+    ) {
         makeContext = context
         scanner = scan
+        self.onApplied = onApplied
     }
 
     /// For snapshots: fixed reports, no files read.
-    init(demo reports: [AreaReport], claudeServers: [String: String] = [:]) {
+    init(demo reports: [AreaReport]) {
         self.reports = reports
-        self.claudeServers = claudeServers
         makeContext = { SetupContext(home: URL(filePath: "/nonexistent"), claudeProfiles: [], isRunning: { _ in false }, run: { _ in nil }) }
         scanner = { _ in reports }
+        onApplied = nil
     }
 
     var attention: [(area: SetupArea, item: Attention)] {
@@ -41,32 +45,11 @@ final class SetupModel {
 
     func report(_ area: SetupArea) -> AreaReport? { reports.first { $0.area == area } }
 
-    func connect(_ name: String) {
-        guard connecting == nil, !isApplying, let host = claudeServers[name] else { return }
-        let context = makeContext()
-        guard context.home == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL else { return }
-        outcome = ["Connecting Claude Code to \(name)… Approve the request in your browser if asked."]
-        connecting = Task {
-            defer { connecting = nil }
-            do {
-                try await ClaudeCodeCLI(paths: context.paths).connectMCP(name, host: host)
-                outcome = ["\(name) connected. Reopen any Claude chat still asking you to sign in."]
-            } catch is CancellationError {
-                outcome = []
-            } catch {
-                outcome = [error.localizedDescription]
-            }
-        }
-    }
-
     func refresh() async {
         guard !isScanning else { return }
         isScanning = true
         defer { isScanning = false }
         let context = makeContext(), scanner = self.scanner
-        if context.home == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL {
-            claudeServers = await Task.detached { MCPSetup.claudeLoginServers(context) }.value
-        }
         reports = await Task.detached { scanner(context) }.value
         history = SetupApplier(context: context).history()
     }
@@ -84,10 +67,15 @@ final class SetupModel {
         guard !chosen.isEmpty, !isApplying else { return }
         isApplying = true
         let context = makeContext()
-        let result = await Task.detached { SetupApplier(context: context).apply(chosen) }.value
+        let secrets = KeychainSecretStore(service: Paths.isOverridden ? "is.wai.openaccs.test" : "is.wai.openaccs")
+        let result = await Task.detached {
+            MCPGatewaySetup.importPendingSecretHeaders(context: context, secrets: secrets)
+            return SetupApplier(context: context).apply(chosen)
+        }.value
         isApplying = false
         outcome = (result.applied.isEmpty ? [] : ["Done: \(result.applied.map(\.title).joined(separator: ", "))."])
             + result.skipped.map { "Not done: \($0.change.title), \($0.reason)." }
+        await onApplied?()
         await refresh()
     }
 

@@ -51,7 +51,7 @@ struct SetupView: View {
                     }
                 }
             }
-            .disabled(model.connecting != nil)
+            .disabled(model.isApplying)
             Spacer(minLength: 0)
             if let outcome = model.outcome.first {
                 Text(outcome).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -59,35 +59,18 @@ struct SetupView: View {
             }
             GlassEffectContainer(spacing: 16) {
                 HStack(spacing: 12) {
-                    if let connecting = model.connecting {
+                    Button("Details…") { showsDetails = true }.buttonStyle(.glass)
+                    Spacer()
+                    if model.isScanning || model.isApplying {
                         ProgressView().controlSize(.small)
-                        Spacer()
-                        Button("Cancel") { connecting.cancel() }.buttonStyle(.glass)
-                    } else {
-                        Button("Details…") { showsDetails = true }.buttonStyle(.glass)
-                        if !model.claudeServers.isEmpty {
-                            Menu("Connect Claude") {
-                                ForEach(model.claudeServers.keys.sorted(), id: \.self) { name in
-                                    Button(name) { model.connect(name) }
-                                }
-                            }
-                            .menuStyle(.button)
-                            .buttonStyle(.glass)
-                            .fixedSize()
-                            .disabled(model.isApplying)
+                    } else if !ready {
+                        Button(model.changes.isEmpty ? "Review details…" : "Review setup…") {
+                            if model.changes.isEmpty { showsDetails = true } else { reviewing = Self.defaultSelection(model) }
                         }
-                        Spacer()
-                        if model.isScanning || model.isApplying {
-                            ProgressView().controlSize(.small)
-                        } else if !ready {
-                            Button(model.changes.isEmpty ? "Review details…" : "Review setup…") {
-                                if model.changes.isEmpty { showsDetails = true } else { reviewing = Self.defaultSelection(model) }
-                            }
-                            .buttonStyle(.glassProminent)
-                        } else if model.outcome.isEmpty {
-                            Label("You're all set", systemImage: "checkmark.circle")
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                        }
+                        .buttonStyle(.glassProminent)
+                    } else if model.outcome.isEmpty {
+                        Label("You're all set", systemImage: "checkmark.circle")
+                            .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     }
                 }
                 .controlSize(.large)

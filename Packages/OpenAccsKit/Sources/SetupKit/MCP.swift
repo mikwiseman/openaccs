@@ -26,7 +26,11 @@ public enum MCPSetup {
         let codexServers = codex.mcpServers
         let codexPlugins = (codex.value("plugins", in: [])?.table ?? [:]).filter { $0.value.table?["enabled"] != .bool(false) }.keys.sorted()
         let records = Self.records(context)
-        let names = Set(claude.servers.keys).union(codexServers.keys).sorted()
+        let gatewayPlan = MCPGatewayState.load(paths: context.paths).map {
+            MCPGatewaySetup.plan(context, state: $0, claude: claude, codexFile: configFile, codex: codex)
+        }
+        let routedNames = gatewayPlan?.routedNames ?? []
+        let names = Set(claude.servers.keys).union(codexServers.keys).subtracting(routedNames).sorted()
         // A side with no servers at all since a sync was most likely reset (a fresh config.toml or ~/.claude.json),
         // not emptied on purpose. Following it would remove every server from the other side, so its records don't
         // count: nothing is removed, and the other side's servers are offered back to it.
@@ -135,7 +139,7 @@ public enum MCPSetup {
             guard case .same(let spec) = plans[name], records[name] != Record(name: name, claude: hash(spec), codex: hash(spec)) else { return nil }
             return remember(name, spec)
         }
-        carried += records.keys.sorted().filter { !names.contains($0) }.compactMap { remember($0, nil) }
+        carried += records.keys.sorted().filter { !names.contains($0) && !routedNames.contains($0) }.compactMap { remember($0, nil) }
         if !carried.isEmpty {
             let picks = Set(attention.flatMap(\.fixes))
             if let i = changes.firstIndex(where: { !picks.contains($0.id) && $0.waitsFor == nil }) ?? changes.firstIndex(where: { !picks.contains($0.id) }) {
@@ -186,7 +190,14 @@ public enum MCPSetup {
             items.append(item)
         }
 
-        let parts = [inBoth > 0 ? "\(inBoth) in both" : nil,
+        if let gatewayPlan {
+            changes = gatewayPlan.changes + changes
+            items = gatewayPlan.items + items
+        }
+
+        let routedCount = gatewayPlan?.servers.values.filter { !$0.disabled }.count ?? 0
+        let parts = [routedCount > 0 ? "\(routedCount) shared via OpenAccs" : nil,
+                     inBoth > 0 ? "\(inBoth) in both" : nil,
                      differ > 0 ? (differ == 1 ? "1 differs" : "\(differ) differ") : nil,
                      onlyCodex > 0 ? "\(onlyCodex) only in Codex" : nil,
                      onlyClaude > 0 ? "\(onlyClaude) only in Claude" : nil].compactMap { $0 }
@@ -530,21 +541,6 @@ public enum MCPSetup {
         [("command", a.command != b.command), ("args", a.args != b.args), ("env", a.envVars != b.envVars), ("url", a.url != b.url),
          ("headers", a.bearerTokenEnvVar != b.bearerTokenEnvVar || a.envHeaders != b.envHeaders),
          ("headersHelper", a.headersHelper != b.headersHelper), ("timeout", a.timeoutMs != b.timeoutMs)].filter(\.1).map(\.0)
-    }
-
-    /// Read the shared server names and hosts without waiting for a full cross-app setup scan.
-    public static func claudeLoginServers(_ context: SetupContext) -> [String: String] {
-        var hosts = [String: String]()
-        for (name, value) in readClaude(context)?.servers ?? [:] {
-            guard let entry = value as? [String: Any], name.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9_-]*/) != nil,
-                  ["http", "streamable-http", "sse"].contains(entry["type"] as? String ?? "http"),
-                  entry["command"] == nil, entry["headersHelper"] == nil, entry["disabled"] as? Bool != true,
-                  entry["headers"] == nil || (entry["headers"] as? [String: String])?.isEmpty == true,
-                  let text = entry["url"] as? String, !holdsKey(url: text),
-                  let url = URL(string: text), url.scheme == "https" else { continue }
-            hosts[name] = url.host
-        }
-        return hosts
     }
 
     // MARK: Reading and writing
