@@ -1,10 +1,10 @@
 import SwiftUI
 import SetupKit
 
-/// One place to see and sign in to every remote MCP connection shared across Claude, Codex, and Antigravity.
+/// One place to sign in once and share remote MCP servers across Claude, Codex, and Antigravity.
 struct ConnectionsView: View {
     let gateway: MCPGatewayController
-    let onOpenSetup: () -> Void
+    let setup: SetupModel
     @State private var showingAdd = false
 
     private var needsSignIn: [MCPGatewayController.Row] {
@@ -15,106 +15,134 @@ struct ConnectionsView: View {
         gateway.rows.filter { !$0.server.disabled && $0.status != .needsSignIn }
     }
 
+    /// Pending Setup changes that wire remote MCP servers through OpenAccs.
+    private var pendingRouting: [SetupChange] {
+        setup.changes.filter { $0.id.hasPrefix("mcp.gateway.") || $0.id == "antigravity.mcp" }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
+        VStack(spacing: 0) {
+            BlockPage {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("One sign-in, every app.")
-                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    LabelText("connections", role: Bauspiel.Typography.display)
+                        .foregroundStyle(Bauspiel.Palette.ink)
                     Text("Sign in once here or inside Claude, Codex, or Antigravity.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .bauspiel(Bauspiel.Typography.note)
+                        .foregroundStyle(Bauspiel.Palette.grey)
                 }
-                Spacer(minLength: 12)
-                statusBadge
-            }
 
-            if gateway.rows.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Spacer(minLength: 8)
-                    Text("No remote MCP servers routed yet.")
-                        .font(.system(size: 14, weight: .medium))
-                    Text("Open Setup to import your remote MCP servers from Claude and Codex, or add a server below.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Setup") { onOpenSetup() }
-                        .buttonStyle(.glassProminent)
-                        .padding(.top, 4)
-                    Spacer(minLength: 8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if !needsSignIn.isEmpty {
-                            section("Needs sign-in", rows: needsSignIn)
-                        }
-                        if !ready.isEmpty {
-                            section("Connected", rows: ready)
+                if !pendingRouting.isEmpty {
+                    let count = pendingRouting.count
+                    AttentionBanner(
+                        heading: count == 1 ? "route 1 update" : "route \(count) updates",
+                        message: "Point Claude, Codex, and Antigravity at OpenAccs so they share one sign-in."
+                    ) {
+                        if setup.isApplying {
+                            WorkingDots(size: 18)
+                        } else {
+                            Button {
+                                Task { await setup.applyChanges(pendingRouting) }
+                            } label: {
+                                LabelText("Apply")
+                            }
+                            .buttonStyle(InkButtonStyle())
                         }
                     }
-                    .padding(.vertical, 2)
                 }
-            }
 
-            if let outcome = gateway.outcome {
-                Text(outcome)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-
-            GlassEffectContainer(spacing: 12) {
-                HStack(spacing: 10) {
-                    Button("Add server…") { showingAdd = true }
-                        .buttonStyle(.glass)
-                    Spacer()
-                    Button("Refresh") {
-                        Task { await gateway.refresh() }
+                if gateway.rows.isEmpty {
+                    BlockSection {
+                        HStack(spacing: 14) {
+                            RowIconBadge(symbol: "link")
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("No remote MCP servers yet")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Bauspiel.Palette.ink)
+                                Text("Add a remote server to share one sign-in across Claude, Codex, and Antigravity.")
+                                    .bauspiel(Bauspiel.Typography.note)
+                                    .foregroundStyle(Bauspiel.Palette.grey)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 12)
+                            Button { showingAdd = true } label: { LabelText("Add server") }
+                                .buttonStyle(InkButtonStyle())
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 16)
                     }
-                    .buttonStyle(.glass)
+                } else {
+                    if !needsSignIn.isEmpty {
+                        BlockSection("Needs sign-in") {
+                            ForEach(Array(needsSignIn.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 { BlockDivider(inset: 56) }
+                                ConnectionRowView(row: row, gateway: gateway, setup: setup)
+                            }
+                        }
+                    }
+
+                    if !ready.isEmpty {
+                        BlockSection("Connected") {
+                            ForEach(Array(ready.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 { BlockDivider(inset: 56) }
+                                ConnectionRowView(row: row, gateway: gateway, setup: setup)
+                            }
+                        }
+                    }
                 }
-                .controlSize(.large)
+
+                if let message = gateway.outcome ?? setup.outcome.first {
+                    Text(message)
+                        .bauspiel(Bauspiel.Typography.note)
+                        .foregroundStyle(Bauspiel.Palette.grey)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                }
             }
+
+            Rectangle()
+                .fill(Bauspiel.Palette.soft)
+                .frame(height: 1.5)
+                .accessibilityHidden(true)
+
+            HStack(spacing: 12) {
+                Button { showingAdd = true } label: { LabelText("Add server") }
+                    .buttonStyle(SoftButtonStyle())
+                Spacer()
+                gatewayStatus
+            }
+            .padding(.horizontal, 7 * Bauspiel.grid)
+            .padding(.vertical, 14)
+            .background(Bauspiel.Palette.page)
         }
-        .padding(24)
-        .task { await gateway.refresh() }
+        .background(Bauspiel.Palette.page)
+        .task {
+            await gateway.refresh()
+            await setup.refresh()
+        }
         .sheet(isPresented: $showingAdd) {
-            AddConnectionSheet(gateway: gateway) { showingAdd = false }
+            AddConnectionSheet(gateway: gateway, setup: setup) { showingAdd = false }
         }
     }
 
-    private var statusBadge: some View {
+    private var gatewayStatus: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(gateway.isRunning ? Color.green : Color.orange)
-                .frame(width: 7, height: 7)
-            Text(gateway.isRunning ? "127.0.0.1:\(String(gateway.port))" : "Starting")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.quaternary.opacity(0.6), in: Capsule())
-    }
-
-    private func section(_ title: String, rows: [MCPGatewayController.Row]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-            VStack(spacing: 0) {
-                ForEach(rows) { row in
-                    ConnectionRowView(row: row, gateway: gateway)
-                    if row.id != rows.last?.id { Divider().padding(.leading, 22) }
-                }
+            if gateway.isRunning {
+                DoneSign(size: 12)
+                Text("127.0.0.1:\(String(gateway.port))")
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+            } else if let error = gateway.startError {
+                NeedSign(size: 12)
+                Text(error)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+                    .lineLimit(1)
+            } else {
+                WorkingDots(size: 14)
+                Text("starting")
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -122,119 +150,173 @@ struct ConnectionsView: View {
 private struct ConnectionRowView: View {
     let row: MCPGatewayController.Row
     let gateway: MCPGatewayController
+    let setup: SetupModel
 
     private var isSigningIn: Bool { gateway.signingIn.contains(row.server.name) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
+        HStack(spacing: 12) {
+            leadingSign
+                .frame(width: Bauspiel.Size.iconBlock, height: Bauspiel.Size.iconBlock)
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.server.name)
                     .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                    .lineLimit(1)
                 Text(row.server.host)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
+
+            Spacer(minLength: 12)
+
             if isSigningIn {
-                ProgressView().controlSize(.small)
-                Button("Cancel") { gateway.cancelSignIn(row.server.name) }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 12))
+                WorkingDots(size: 16)
+                Button { gateway.cancelSignIn(row.server.name) } label: { LabelText("Cancel") }
+                    .buttonStyle(BauspielQuietButtonStyle())
             } else if row.status == .needsSignIn {
-                Button("Sign in") { gateway.signIn(row.server.name) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                Button { gateway.signIn(row.server.name) } label: { LabelText("Sign in", role: Bauspiel.Typography.smallLabel) }
+                    .buttonStyle(InkButtonStyle(compact: true))
+                rowMenu
             } else {
                 Text(statusLabel)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Menu {
-                    if case .connected = row.status {
-                        Button("Reconnect") { gateway.signIn(row.server.name) }
-                        Button("Sign out") { Task { await gateway.signOut(row.server.name) } }
-                        Divider()
-                    }
-                    Button("Remove", role: .destructive) {
-                        Task { try? await gateway.removeServer(row.server.name) }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+                rowMenu
             }
         }
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
     }
 
-    private var dotColor: Color {
-        switch row.status {
-        case .connected: .green
-        case .headerAuth, .publicServer: .secondary
-        case .needsSignIn: .orange
+    @ViewBuilder
+    private var leadingSign: some View {
+        if isSigningIn {
+            WorkingDots(size: 18)
+        } else {
+            switch row.status {
+            case .connected:
+                DoneSign(size: 18)
+            case .needsSignIn:
+                NeedSign(size: 18)
+            case .headerAuth:
+                RowIconBadge(symbol: "key.fill")
+            case .publicServer:
+                RowIconBadge(symbol: "globe")
+            }
         }
+    }
+
+    private var rowMenu: some View {
+        Menu {
+            if case .connected = row.status {
+                Button("Reconnect") { gateway.signIn(row.server.name) }
+                Button("Sign out") { Task { await gateway.signOut(row.server.name) } }
+                Divider()
+            } else if row.status == .needsSignIn {
+                Button("Sign in") { gateway.signIn(row.server.name) }
+                Divider()
+            }
+            Button("Remove", role: .destructive) {
+                Task {
+                    try? await gateway.removeServer(row.server.name)
+                    await setup.refresh()
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Bauspiel.Palette.ink)
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: Bauspiel.Radius.block, style: .continuous)
+                        .fill(Bauspiel.Palette.page)
+                )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Actions for \(row.server.name)")
     }
 
     private var statusLabel: String {
         switch row.status {
-        case .connected: "Connected"
-        case .headerAuth: "Header auth"
-        case .publicServer: "Public"
-        case .needsSignIn: "Sign in"
+        case .connected: "connected"
+        case .headerAuth: "key"
+        case .publicServer: "public"
+        case .needsSignIn: "sign in"
         }
     }
 }
 
 private struct AddConnectionSheet: View {
     let gateway: MCPGatewayController
+    let setup: SetupModel
     let close: () -> Void
     @State private var name = ""
     @State private var url = ""
     @State private var error: String?
+    @FocusState private var nameFocused: Bool
+
+    private var canAdd: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && !url.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add remote MCP server")
-                .font(.system(size: 15, weight: .semibold))
-            Text("OpenAccs routes this server to Claude, Codex, and Antigravity behind one shared sign-in.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            Form {
-                TextField("Name", text: $name, prompt: Text("stripe"))
-                TextField("URL", text: $url, prompt: Text("https://mcp.stripe.com"))
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                LabelText("add remote server", role: Bauspiel.Typography.title)
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                Text("Shared across Claude, Codex, and Antigravity behind one sign-in.")
+                    .bauspiel(Bauspiel.Typography.note)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
+
+            VStack(spacing: 14) {
+                BauspielField(title: "Name", text: $name, prompt: "stripe", focused: $nameFocused)
+                BauspielField(title: "URL", text: $url, prompt: "https://mcp.stripe.com")
+            }
+
             if let error {
-                Text(error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                HStack(spacing: 8) {
+                    NeedSign(size: 14)
+                    Text(error)
+                        .bauspiel(Bauspiel.Typography.note)
+                        .foregroundStyle(Bauspiel.Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+
             HStack {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button { close() } label: { LabelText("Cancel") }
+                    .buttonStyle(BauspielQuietButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Add") {
+                Button {
                     Task {
                         do {
                             try await gateway.addServer(name: name, url: url)
+                            await setup.refresh()
                             close()
                         } catch {
                             self.error = error.localizedDescription
                         }
                     }
+                } label: {
+                    LabelText("Add")
                 }
+                .buttonStyle(InkButtonStyle())
                 .keyboardShortcut(.defaultAction)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || url.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!canAdd)
             }
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 420)
+        .background(Bauspiel.Palette.page)
+        .onAppear { nameFocused = true }
     }
 }

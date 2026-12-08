@@ -197,7 +197,7 @@ final class MCPGatewayController {
         }
         servers[name] = GatewayServer(name: name, url: url)
         try MCPGatewayRegistry.save(servers, paths: paths)
-        outcome = "Added \(name). Open Setup to route it across Claude, Codex, and Antigravity."
+        outcome = "Added \(name). Click Apply above to route it across Claude, Codex, and Antigravity."
         await refresh()
     }
 

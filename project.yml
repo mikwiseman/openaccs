@@ -42,6 +42,7 @@ targets:
       properties:
         CFBundleDisplayName: OpenAccs
         CFBundleName: OpenAccs
+        ATSApplicationFontsPath: "."
         CFBundleShortVersionString: $(MARKETING_VERSION)
         # Sparkle compares this: the version itself, so every release is newer than the last.
         CFBundleVersion: $(MARKETING_VERSION)
