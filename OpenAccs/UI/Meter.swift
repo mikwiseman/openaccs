@@ -1,8 +1,7 @@
 import SwiftUI
 import OpenAccsCore
 
-/// One limit window: name · what's left as a capsule · "62% left" · reset. Columns line up across
-/// every row. An empty window drops the bar and says when it comes back.
+/// One limit window: name, geometric Bauspiel bar, remaining %, and reset time.
 struct Meter: View {
     let window: UsageWindow
     let now: Date
@@ -15,8 +14,8 @@ struct Meter: View {
     var body: some View {
         GridRow {
             Text(window.meterTitle)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .bauspiel(Bauspiel.Typography.meta)
+                .foregroundStyle(Bauspiel.Palette.grey)
                 .lineLimit(1)
                 .padding(.trailing, 6)
                 .frame(minWidth: Self.nameWidth, alignment: .leading)
@@ -34,31 +33,38 @@ struct Meter: View {
 
     private var gauge: some View {
         let left = UsageText.left(window)
-        let tint = UsageText.tint(left: left)
+        let fill = UsageText.barColor(left: left)
         return HStack(spacing: 0) {
-            Bar(fraction: left / 100, tint: tint)
-            Text("\(Text(UsageText.percentLeft(window)).foregroundStyle(tint)) \(Text("left").foregroundStyle(.secondary))")
-                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                .frame(width: Self.leftWidth, alignment: .trailing)
+            Bar(fraction: left / 100, fill: fill, low: left < 21)
+            HStack(spacing: 3) {
+                Text(UsageText.percentLeft(window))
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                Text("left")
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+            }
+            .frame(width: Self.leftWidth, alignment: .trailing)
             if showsResetColumn {
                 Text(UsageText.reset(window.resetsAt, now: now) ?? "")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                     .frame(width: Self.resetWidth, alignment: .trailing)
             }
         }
     }
 
-    /// Nothing to read on a bar: say it's empty and when it's back, which is all that matters now.
     private var empty: some View {
         HStack(spacing: 6) {
-            Text("Empty")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.red)
+            Circle()
+                .fill(Bauspiel.Palette.red)
+                .frame(width: 6, height: 6)
+            LabelText("Empty", role: Bauspiel.Typography.smallLabel)
+                .foregroundStyle(Bauspiel.Palette.ink)
             if let back = UsageText.back(window.resetsAt, now: now) {
                 Text(back)
-                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
             Spacer(minLength: 0)
         }
@@ -66,28 +72,34 @@ struct Meter: View {
     }
 }
 
-/// What's left, as a capsule: full when untouched, emptying toward the left as it's used.
+/// Flat geometric bar (4 pt tall, 1.5 pt radius) on soft3 track.
 private struct Bar: View {
     let fraction: Double
-    let tint: Color
+    let fill: Color
+    let low: Bool
 
     var body: some View {
-        Capsule()
-            .fill(.primary.opacity(0.08))
+        let shape = RoundedRectangle(cornerRadius: Bauspiel.Radius.small, style: .continuous)
+        shape
+            .fill(Bauspiel.Palette.soft3)
             .overlay(alignment: .leading) {
                 GeometryReader { g in
-                    Capsule()
-                        .fill(tint == .primary ? AnyShapeStyle(.primary.opacity(0.42)) : AnyShapeStyle(tint))
+                    shape
+                        .fill(fill)
+                        .overlay {
+                            if low {
+                                shape.strokeBorder(Bauspiel.Palette.yellowEdge.opacity(0.6), lineWidth: 0.75)
+                            }
+                        }
                         .frame(width: max(g.size.height, g.size.width * min(fraction, 1)))
                 }
             }
-            .frame(height: 4)
-            .animation(.smooth(duration: 0.5), value: fraction)
+            .frame(height: 5)
+            .animation(.smooth(duration: 0.4), value: fraction)
     }
 }
 
-/// Filled = running or active, ring = idle. Breathes while an action runs and sends out a
-/// ripple when one lands.
+/// Filled = running or active, ring = idle. Breathes while an action runs and sends out a ripple on success.
 struct AccountDot: View {
     let color: Color
     let filled: Bool

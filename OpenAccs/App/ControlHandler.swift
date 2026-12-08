@@ -9,11 +9,11 @@ final class ControlHandler {
     private static var server: ControlServer?
 
     /// At launch (never in snapshot mode): put `openaccs` on the PATH and start answering.
-    static func start(model: AppModel) {
+    static func start(model: AppModel, gateway: MCPGatewayController = .shared) {
         guard server == nil else { return }
         let paths = Paths.current
         CommandLink.install(in: paths)
-        let handler = ControlHandler(model: model)
+        let handler = ControlHandler(model: model, gateway: gateway)
         let server = ControlServer(socket: paths.controlSocket) { request in await handler.handle(request) }
         do {
             try server.start()
@@ -24,8 +24,12 @@ final class ControlHandler {
     }
 
     private let model: AppModel
+    private let gateway: MCPGatewayController
 
-    private init(model: AppModel) { self.model = model }
+    private init(model: AppModel, gateway: MCPGatewayController) {
+        self.model = model
+        self.gateway = gateway
+    }
 
     func handle(_ request: ControlRequest) async -> ControlResponse {
         // Right after launch the accounts are still loading, and every command needs them.
@@ -36,6 +40,13 @@ final class ControlHandler {
                 let result = try await Task { try await model.launch(id) }.value
                 var reply = answer(nil)
                 reply.launch = result
+                return reply
+            }
+            if [.mcpStatus, .mcpLogin, .mcpLogout, .mcpAdd, .mcpRemove].contains(request.command) {
+                try await performMCP(request)
+                var reply = answer(nil)
+                reply.mcpPort = gateway.port
+                reply.mcpServers = await gateway.controlServers()
                 return reply
             }
             try await perform(request)
@@ -80,6 +91,31 @@ final class ControlHandler {
             model.remove(try row(request.id).id)
         case .add:
             try await add(request)
+        case .mcpStatus, .mcpLogin, .mcpLogout, .mcpAdd, .mcpRemove:
+            return
+        }
+    }
+
+    private func performMCP(_ request: ControlRequest) async throws {
+        let name = request.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch request.command {
+        case .mcpStatus:
+            return
+        case .mcpLogin:
+            guard !name.isEmpty else { throw Failure("Name an MCP server to sign in to.") }
+            try await gateway.performSignIn(name)
+        case .mcpLogout:
+            guard !name.isEmpty else { throw Failure("Name an MCP server to sign out of.") }
+            await gateway.signOut(name)
+        case .mcpAdd:
+            let url = request.url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty, !url.isEmpty else { throw Failure("Give both a server name and URL.") }
+            try await gateway.addServer(name: name, url: url)
+        case .mcpRemove:
+            guard !name.isEmpty else { throw Failure("Name an MCP server to remove.") }
+            try await gateway.removeServer(name)
+        default:
+            return
         }
     }
 

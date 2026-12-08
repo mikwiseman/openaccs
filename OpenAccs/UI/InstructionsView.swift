@@ -13,30 +13,51 @@ struct InstructionsView: View {
                 Section("Yours") {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Your instructions")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Bauspiel.Palette.ink)
                         Text(model.saved.isEmpty ? "None yet" : InstructionsModel.measure(model.saved))
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .bauspiel(Bauspiel.Typography.meta)
+                            .foregroundStyle(Bauspiel.Palette.grey)
                     }
                     .tag("yours")
                 }
                 Section("Gallery") {
                     if model.feedFailed {
-                        Button("Couldn't load. Try again") { Task { await model.loadFeed() } }
+                        Button { Task { await model.loadFeed() } } label: {
+                            LabelText("Try again", role: Bauspiel.Typography.smallLabel)
+                        }
+                        .buttonStyle(SoftButtonStyle(compact: true))
                     }
                     ForEach(model.entries) { entry in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.author).lineLimit(1)
-                            Text("\(entry.kind == "personal" ? "Personal" : "Project") · \(entry.license ?? "no license")")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(entry.author)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Bauspiel.Palette.ink)
+                                .lineLimit(1)
+                            Text("\(entry.kind == "personal" ? "Personal" : "Project")  \(entry.license ?? "no license")")
+                                .bauspiel(Bauspiel.Typography.meta)
+                                .foregroundStyle(Bauspiel.Palette.grey)
                         }
                         .tag(entry.id)
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Bauspiel.Palette.page)
             .safeAreaInset(edge: .bottom) {
-                Button { writing = true } label: { Label("Write mine…", systemImage: "wand.and.stars") }
-                    .buttonStyle(.borderless)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Button { writing = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "wand.and.stars")
+                                .font(.system(size: 11, weight: .semibold))
+                            LabelText("Write mine", role: Bauspiel.Typography.smallLabel)
+                        }
+                    }
+                    .buttonStyle(SoftButtonStyle(compact: true))
+                    Spacer()
+                }
+                .padding(12)
+                .background(Bauspiel.Palette.page)
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
@@ -46,6 +67,8 @@ struct InstructionsView: View {
                 EntryView(model: model, entry: entry)
             }
         }
+        .background(Bauspiel.Palette.page)
+        .tint(Bauspiel.Palette.ink)
         .frame(minWidth: 820, minHeight: 560)
         .task {
             model.load()
@@ -66,31 +89,42 @@ private struct YoursView: View {
         VStack(spacing: 0) {
             TextEditor(text: $model.draft)
                 .font(.system(size: 12.5, design: .monospaced))
+                .foregroundStyle(Bauspiel.Palette.ink)
                 .scrollContentBackground(.hidden)
-                .padding(12)
-            Divider()
+                .padding(16)
+                .background(Bauspiel.Palette.page)
+            Rectangle().fill(Bauspiel.Palette.soft).frame(height: 1.5)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let message = model.message {
-                        Text(message).foregroundStyle(.red)
+                        HStack(spacing: 6) {
+                            NeedSign(size: 12)
+                            Text(message).foregroundStyle(Bauspiel.Palette.ink)
+                        }
                     }
-                    Text("\(InstructionsModel.measure(model.draft)) · Claude and Codex read this")
+                    Text("\(InstructionsModel.measure(model.draft))  Claude and Codex read this")
+                        .foregroundStyle(Bauspiel.Palette.grey)
                     let one = InstructionsModel.oneProductLines(model.draft)
                     if one > 0 {
-                        Text("\(one) line\(one == 1 ? "" : "s") name only Claude or only Codex.")
-                            .foregroundStyle(.orange)
+                        HStack(spacing: 6) {
+                            NeedSign(size: 11)
+                            Text("\(one) line\(one == 1 ? "" : "s") name only Claude or only Codex.")
+                                .foregroundStyle(Bauspiel.Palette.ink)
+                        }
                     }
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .bauspiel(Bauspiel.Typography.meta)
                 Spacer()
-                // After a refused save it loads the file as it is now.
-                Button("Revert") { model.load() }.disabled(!model.isEdited && model.message == nil)
-                Button("Save") { model.save(model.draft) }
+                Button { model.load() } label: { LabelText("Revert") }
+                    .buttonStyle(SoftButtonStyle())
+                    .disabled(!model.isEdited && model.message == nil)
+                Button { model.save(model.draft) } label: { LabelText("Save") }
+                    .buttonStyle(InkButtonStyle())
                     .keyboardShortcut("s")
                     .disabled(!model.isEdited)
             }
-            .padding(12)
+            .padding(14)
+            .background(Bauspiel.Palette.page)
         }
         .navigationTitle("Your instructions")
     }
@@ -107,65 +141,95 @@ private struct EntryView: View {
         let rules = text.map(InstructionsModel.rules) ?? []
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).font(.system(size: 17, weight: .semibold))
-                Text(entry.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
+                LabelText(entry.title, role: Bauspiel.Typography.heading)
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                Text(entry.note)
+                    .bauspiel(Bauspiel.Typography.note)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
                     Text(entry.author)
-                    Text("·")
                     Text(entry.license ?? "No license given")
-                    if let text {
-                        Text("·")
-                        Text(InstructionsModel.measure(text))
-                    }
+                    if let text { Text(InstructionsModel.measure(text)) }
                     Spacer()
                     Link("Open on GitHub", destination: entry.source)
+                        .foregroundStyle(Bauspiel.Palette.ink)
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .bauspiel(Bauspiel.Typography.meta)
+                .foregroundStyle(Bauspiel.Palette.grey)
             }
-            .padding(16)
-            Divider()
+            .padding(18)
+            .background(Bauspiel.Palette.page)
+
+            Rectangle().fill(Bauspiel.Palette.soft).frame(height: 1.5)
+
             if text == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                WorkingDots(size: 20).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Bauspiel.Palette.page)
             } else {
-                List(rules.indices, id: \.self) { i in
-                    if entry.adopt == .read {
-                        Text(rules[i]).textSelection(.enabled)
-                    } else {
-                        Toggle(isOn: Binding(get: { picked.contains(i) }, set: { on in if on { picked.insert(i) } else { picked.remove(i) } })) {
-                            Text(rules[i]).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(rules.indices, id: \.self) { i in
+                            if entry.adopt == .read {
+                                Text(rules[i])
+                                    .bauspiel(Bauspiel.Typography.body)
+                                    .foregroundStyle(Bauspiel.Palette.ink)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentBlock(padding: 12)
+                            } else {
+                                Toggle(isOn: Binding(get: { picked.contains(i) }, set: { on in if on { picked.insert(i) } else { picked.remove(i) } })) {
+                                    Text(rules[i])
+                                        .bauspiel(Bauspiel.Typography.body)
+                                        .foregroundStyle(Bauspiel.Palette.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .toggleStyle(BlockCheckboxStyle())
+                                .contentBlock(padding: 12)
+                            }
                         }
-                        .toggleStyle(.checkbox)
                     }
+                    .padding(18)
                 }
+                .background(Bauspiel.Palette.page)
             }
-            Divider()
-            HStack {
+
+            Rectangle().fill(Bauspiel.Palette.soft).frame(height: 1.5)
+
+            HStack(spacing: 10) {
                 if let message = model.message {
-                    Text(message).font(.system(size: 11)).foregroundStyle(.red)
+                    HStack(spacing: 6) {
+                        NeedSign(size: 12)
+                        Text(message).bauspiel(Bauspiel.Typography.meta).foregroundStyle(Bauspiel.Palette.ink)
+                    }
                 } else {
                     switch entry.adopt {
                     case .read:
-                        Text("No license given: read only.").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("No license given: read only.").bauspiel(Bauspiel.Typography.meta).foregroundStyle(Bauspiel.Palette.grey)
                     case .use, .rules:
                         Text("Adopt merges the rules into your file with your Claude Code, in your words.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .bauspiel(Bauspiel.Typography.meta).foregroundStyle(Bauspiel.Palette.grey)
                     }
                 }
                 Spacer()
-                if model.merging { ProgressView().controlSize(.small) }
+                if model.merging { WorkingDots(size: 16) }
                 if entry.adopt == .use, let text {
-                    Button("Use this file") { model.proposal = text }
+                    Button { model.proposal = text } label: { LabelText("Use this file") }
+                        .buttonStyle(SoftButtonStyle())
                 }
                 if entry.adopt != .read {
-                    Button(picked.isEmpty ? "Adopt" : "Adopt \(picked.count) rule\(picked.count == 1 ? "" : "s")") {
+                    Button {
                         let chosen = picked.sorted().map { rules[$0] }
                         Task { await model.adopt(chosen, from: entry.author) }
+                    } label: {
+                        LabelText(picked.isEmpty ? "Adopt" : "Adopt \(picked.count) rule\(picked.count == 1 ? "" : "s")")
                     }
+                    .buttonStyle(InkButtonStyle())
                     .disabled(picked.isEmpty || model.merging)
                 }
             }
-            .padding(12)
+            .padding(14)
+            .background(Bauspiel.Palette.page)
         }
         .task(id: entry.id) {
             picked = []
@@ -180,36 +244,44 @@ private struct ProposalView: View {
     @Bindable var model: InstructionsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Your instructions after this").font(.system(size: 15, weight: .semibold))
+        VStack(alignment: .leading, spacing: 14) {
+            LabelText("your instructions after this", role: Bauspiel.Typography.title)
+                .foregroundStyle(Bauspiel.Palette.ink)
             if let proposal = model.proposal {
-                Text(InstructionsModel.measure(proposal)).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(InstructionsModel.measure(proposal))
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(InstructionsSetup.lineDiff(model.draft, proposal, context: 2, limit: 400)
                             .split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, line in
                             Text(line.isEmpty ? " " : String(line))
                                 .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(line.hasPrefix("+ ") ? Color.green : line.hasPrefix("- ") ? Color.red : Color.primary)
+                                .foregroundStyle(line.hasPrefix("+ ") ? Bauspiel.Palette.green : line.hasPrefix("- ") ? Bauspiel.Palette.red : Bauspiel.Palette.ink)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .textSelection(.enabled)
-                    .padding(8)
+                    .padding(12)
                 }
-                .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
+                .contentBlock(padding: 0)
             }
             HStack {
-                Button("Cancel") { model.proposal = nil }.keyboardShortcut(.cancelAction)
+                Button { model.proposal = nil } label: { LabelText("Cancel") }
+                    .buttonStyle(BauspielQuietButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 if let message = model.message {
-                    Text(message).font(.system(size: 11)).foregroundStyle(.red)
+                    Text(message).bauspiel(Bauspiel.Typography.meta).foregroundStyle(Bauspiel.Palette.ink)
                 }
                 Spacer()
-                Button("Save") { if let p = model.proposal { model.save(p) } }.keyboardShortcut(.defaultAction)
+                Button { if let p = model.proposal { model.save(p) } } label: { LabelText("Save") }
+                    .buttonStyle(InkButtonStyle())
+                    .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(24)
         .frame(width: 640, height: 560)
+        .background(Bauspiel.Palette.page)
     }
 }
 
@@ -237,35 +309,50 @@ struct WizardView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Form {
-                Section("You") {
-                    TextField("Your name", text: $name)
-                    TextField("Reply in (language)", text: $language, prompt: Text("Any language"))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(spacing: 12) {
+                        BauspielField(title: "Your name", text: $name)
+                        BauspielField(title: "Reply in", text: $language, prompt: "Any language")
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        LabelText("You build", role: Bauspiel.Typography.smallLabel).foregroundStyle(Bauspiel.Palette.grey)
+                        chips(Self.buildChoices, $builds)
+                        BauspielField(title: "Your stack", text: $stack, prompt: "Swift, TypeScript, Postgres")
+                    }
+                    chipGroup("How they talk", Self.talkChoices, $talk)
+                    chipGroup("How they work", Self.workChoices, $work)
+                    chipGroup("Proof of done", Self.proofChoices, $proof)
+                    chipGroup("Never", Self.neverChoices, $never)
                 }
-                Section("You build") {
-                    chips(Self.buildChoices, $builds)
-                    TextField("Your stack", text: $stack, prompt: Text("Swift, TypeScript, Postgres…"))
-                }
-                Section("How they talk") { chips(Self.talkChoices, $talk) }
-                Section("How they work") { chips(Self.workChoices, $work) }
-                Section("Proof of done") { chips(Self.proofChoices, $proof) }
-                Section("Never") { chips(Self.neverChoices, $never) }
+                .padding(20)
             }
-            .formStyle(.grouped)
-            .frame(width: 380)
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Preview").font(.system(size: 13, weight: .semibold))
+            .frame(width: 390)
+
+            Rectangle().fill(Bauspiel.Palette.soft).frame(width: 1.5)
+
+            VStack(alignment: .leading, spacing: 12) {
+                LabelText("preview", role: Bauspiel.Typography.heading)
+                    .foregroundStyle(Bauspiel.Palette.ink)
                 ScrollView {
-                    Text(result).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                    Text(result)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(Bauspiel.Palette.ink)
+                        .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
                 }
-                Text("\(InstructionsModel.measure(result)). Short files work better: in one study, long ones lowered success and raised cost.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .contentBlock(padding: 0)
+                Text("\(InstructionsModel.measure(result)). Short files work better.")
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                    Button { close() } label: { LabelText("Cancel") }
+                        .buttonStyle(BauspielQuietButtonStyle())
+                        .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button(model.saved.isEmpty ? "Use this" : "Merge into mine…") {
+                    Button {
                         if model.saved.isEmpty {
                             model.proposal = result
                         } else {
@@ -273,20 +360,30 @@ struct WizardView: View {
                             Task { await model.adopt(rules, from: "the wizard") }
                         }
                         close()
+                    } label: {
+                        LabelText(model.saved.isEmpty ? "Use this" : "Merge into mine")
                     }
+                    .buttonStyle(InkButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 }
             }
-            .padding(16)
+            .padding(20)
         }
         .frame(width: 820, height: 600)
+        .background(Bauspiel.Palette.page)
+    }
+
+    private func chipGroup(_ title: String, _ choices: [(String, String)], _ picked: Binding<Set<String>>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabelText(title, role: Bauspiel.Typography.smallLabel).foregroundStyle(Bauspiel.Palette.grey)
+            chips(choices, picked)
+        }
     }
 
     private func chips(_ choices: [(String, String)], _ picked: Binding<Set<String>>) -> some View {
         FlowChips(choices: choices, picked: picked)
     }
 
-    /// The file: one fixed sentence per answer.
     var result: String {
         var lines = ["# How I work", ""]
         if !name.isEmpty { lines.append("I'm \(name). Call me \(name).") }
@@ -320,7 +417,6 @@ struct WizardView: View {
     }
 }
 
-/// Toggle chips that wrap.
 private struct FlowChips: View {
     let choices: [(String, String)]
     @Binding var picked: Set<String>
@@ -328,9 +424,21 @@ private struct FlowChips: View {
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(choices, id: \.0) { id, label in
-                Toggle(label, isOn: Binding(get: { picked.contains(id) }, set: { on in if on { picked.insert(id) } else { picked.remove(id) } }))
-                    .toggleStyle(.button)
-                    .controlSize(.small)
+                let isOn = picked.contains(id)
+                Button {
+                    if isOn { picked.remove(id) } else { picked.insert(id) }
+                } label: {
+                    Text(label)
+                        .bauspiel(Bauspiel.Typography.meta)
+                        .foregroundStyle(isOn ? Bauspiel.Palette.onInk : Bauspiel.Palette.ink)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: Bauspiel.Radius.block, style: .continuous)
+                                .fill(isOn ? Bauspiel.Palette.ink : Bauspiel.Palette.soft)
+                        )
+                }
+                .buttonStyle(.plain)
             }
         }
     }

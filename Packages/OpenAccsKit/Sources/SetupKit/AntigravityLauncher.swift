@@ -38,31 +38,8 @@ public enum AntigravityLauncher {
         let base = server.plugin?.root ?? context.home
         let directory = workingDirectory(cwd, base: base)
         var argv: [String]
-        if let url = server.remote {
-            var headers = try (config["headers"] as? [String: String] ?? config["http_headers"] as? [String: String] ?? [:]).mapValues(expand)
-            for (key, variable) in config["env_http_headers"] as? [String: String] ?? [:] {
-                headers[key] = try expand("${" + variable + "}")
-            }
-            if let key = config["bearer_token_env_var"] as? String { headers["Authorization"] = try expand("Bearer ${" + key + "}") }
-            if let helper = config["headersHelper"] as? String ?? config["http_headers_helper"] as? String {
-                guard let data = output("/bin/sh", ["-c", helper], env: env, directory: directory),
-                      let supplied = (try? JSONSerialization.jsonObject(with: data)) as? [String: String], !supplied.isEmpty else {
-                    throw Failure("The original MCP header helper could not supply credentials.")
-                }
-                headers.merge(supplied) { _, supplied in supplied }
-            }
-            argv = ["npx", "--yes", "--prefer-offline", "mcp-remote@0.15.1", url, "--silent", "--transport",
-                    (config["type"] as? String == "sse") ? "sse-only" : "http-only"]
-            // Antigravity's management view also lists discovered tools. Filter the relay itself so denied
-            // names never leave the source, even in a raw MCP client.
-            for name in server.policy["disabledTools"] as? [String] ?? [] { argv += ["--ignore-tool", name] }
-            for (index, header) in headers.sorted(by: { $0.key < $1.key }).enumerated() {
-                guard header.key.range(of: #"^[!#$%&'*+.^_`|~A-Za-z0-9-]+$"#, options: .regularExpression) != nil,
-                      header.value.rangeOfCharacter(from: .newlines) == nil, !header.value.isEmpty else { throw Failure("Invalid MCP header.") }
-                let key = "OPENACCS_MCP_HEADER_\(index)"
-                env[key] = header.value
-                argv += ["--header", header.key + ":${" + key + "}"]
-            }
+        if server.remote != nil {
+            throw Failure("Remote HTTP MCP servers now route through OpenAccs's local gateway. Review Antigravity in OpenAccs Setup.")
         } else {
             guard let command = config["command"] as? String else { throw Failure("Missing MCP command.") }
             argv = try ([command] + (config["args"] as? [String] ?? [])).map(expand)

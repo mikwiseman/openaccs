@@ -2,11 +2,17 @@ import SwiftUI
 import AppKit
 import OpenAccsCore
 
-/// The colors an account can wear. `PanelRow.color` indexes into `all`.
+/// The colors an account can wear, tuned for Bauspiel's warm paper and ink.
 enum AccountColor {
     static let all: [(name: String, color: Color)] = [
-        ("Orange", .orange), ("Blue", .blue), ("Green", .green), ("Purple", .purple),
-        ("Pink", .pink), ("Teal", .teal), ("Yellow", .yellow), ("Graphite", .gray),
+        ("Orange", Color(nsColor: swatch(0xD95F24, dark: 0xEE7A3E))),
+        ("Blue", Bauspiel.Palette.blue),
+        ("Green", Bauspiel.Palette.green),
+        ("Purple", Color(nsColor: swatch(0x6E44B8, dark: 0x9B74E6))),
+        ("Red", Bauspiel.Palette.red),
+        ("Teal", Color(nsColor: swatch(0x1E8285, dark: 0x39A8AB))),
+        ("Yellow", Bauspiel.Palette.yellow),
+        ("Graphite", Bauspiel.Palette.grey),
     ]
 
     static func color(_ index: Int) -> Color {
@@ -24,6 +30,19 @@ enum AccountColor {
         image.isTemplate = false
         return image
     }
+
+    private static func swatch(_ light: UInt32, dark: UInt32) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let hex = isDark ? dark : light
+            return NSColor(
+                srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: 1
+            )
+        }
+    }
 }
 
 extension UsageWindow {
@@ -35,7 +54,7 @@ extension UsageWindow {
         case .other: ""
         }
         guard !duration.isEmpty else { return label ?? "·" }
-        return label.map { "\($0) · \(duration)" } ?? duration
+        return label.map { "\($0) \(duration)" } ?? duration
     }
 }
 
@@ -66,9 +85,9 @@ enum UsageText {
         isEmpty(w) ? "empty" : "\(percentLeft(w).replacingOccurrences(of: "%", with: "")) percent left"
     }
 
-    /// Calm while there's plenty, warm at 20 % left or less as shown (rounded down), red only when empty.
-    static func tint(left: Double) -> Color {
-        left <= 0 ? .red : left < 21 ? .orange : .primary
+    /// Calm ink while plenty remains, yellow at 20% left or less, red only when empty.
+    static func barColor(left: Double) -> Color {
+        left <= 0 ? Bauspiel.Palette.red : left < 21 ? Bauspiel.Palette.yellow : Bauspiel.Palette.ink
     }
 
     /// When an empty window refills: "back in 42m", "back in 1h 12m", "back Thu".
@@ -152,99 +171,13 @@ enum UsageText {
     }
 }
 
-/// Small caps label on a soft capsule: plans, "experimental".
-struct Chip: View {
-    let text: String
-
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 9, weight: .bold))
-            .tracking(0.6)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(Capsule().fill(.primary.opacity(0.07)))
-            .fixedSize()
-    }
-}
-
-/// Capsule button. Prominent = filled with the accent color.
-struct PillButtonStyle: ButtonStyle {
-    var prominent = false
-    var tint: Color = .accentColor
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, 12)
-            .frame(height: 24)
-            .background(
-                Capsule().fill(prominent ? AnyShapeStyle(tint) : AnyShapeStyle(.primary.opacity(0.08)))
-            )
-            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-            .contentShape(.capsule)
-    }
-}
-
-/// Inline text action, accent colored.
-struct LinkButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Color.accentColor)
-            .opacity(configuration.isPressed ? 0.55 : 1)
-            .contentShape(.rect)
-            .pointerStyle(.link)
-    }
-}
-
-/// Borderless icon or text button for the footer, with a soft hover.
-struct QuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        QuietLabel(configuration: configuration)
-    }
-
-    private struct QuietLabel: View {
-        let configuration: ButtonStyleConfiguration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(hovering ? 0.07 : 0)))
-                .opacity(configuration.isPressed ? 0.6 : 1)
-                .contentShape(.rect)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-extension ButtonStyle where Self == PillButtonStyle {
-    static var pill: PillButtonStyle { PillButtonStyle() }
-    static var prominentPill: PillButtonStyle { PillButtonStyle(prominent: true) }
-}
-
-extension ButtonStyle where Self == LinkButtonStyle {
-    static var inlineLink: LinkButtonStyle { LinkButtonStyle() }
-}
-
-extension ButtonStyle where Self == QuietButtonStyle {
-    static var quiet: QuietButtonStyle { QuietButtonStyle() }
-}
-
-/// Copies a sign-in link to open in another browser window; reads "Copied" for a moment after.
+/// Copies a sign-in link to open in another browser window; reads "copied" for a moment after.
 struct CopyLinkButton: View {
     let link: URL
     @State private var copied = false
 
     var body: some View {
-        Button(copied ? "Copied" : "Copy link") {
+        Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(link.absoluteString, forType: .string)
             copied = true
@@ -252,8 +185,10 @@ struct CopyLinkButton: View {
                 try? await Task.sleep(for: .seconds(2))
                 copied = false
             }
+        } label: {
+            LabelText(copied ? "Copied" : "Copy link", role: Bauspiel.Typography.smallLabel)
         }
-        .buttonStyle(.inlineLink)
+        .buttonStyle(BauspielQuietButtonStyle())
     }
 }
 

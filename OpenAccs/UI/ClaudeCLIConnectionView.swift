@@ -7,46 +7,82 @@ struct ClaudeCLIConnectionView: View {
     let membershipName: String
     @Environment(\.dismiss) private var dismiss
     @State private var copied: String?
+    @State private var showVerify = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Connect Claude Code").font(.title3.weight(.semibold))
             VStack(alignment: .leading, spacing: 4) {
-                Text(membershipName).font(.headline)
-                if let email = plan.email { Text(email).foregroundStyle(.secondary) }
+                LabelText("Connect Claude Code", role: Bauspiel.Typography.title)
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                Text(plan.email.map { "\(membershipName)  \($0)" } ?? membershipName)
+                    .bauspiel(Bauspiel.Typography.note)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
+
             if plan.hasWrongMembership {
-                Label("Wrong CLI membership. Finish its work before reconnecting.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                HStack(spacing: 10) {
+                    NeedSign(size: 16)
+                    Text("Wrong CLI membership. Finish its work before reconnecting.")
+                        .bauspiel(Bauspiel.Typography.note)
+                        .foregroundStyle(Bauspiel.Palette.ink)
+                }
+                .contentBlock(padding: 12)
             } else if plan.cachedIdentity != nil {
                 Text("A saved CLI identity exists. Its sign-in and limits still need verification.")
-                    .foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.note)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
-            Text("Run the login command in Terminal, then choose this membership in your browser.")
-            Text("Desktop sign-in and remote-host sign-in are separate.")
-                .foregroundStyle(.secondary)
-            DisclosureGroup("Verify after sign-in") {
+
+            Text("Run the login command in Terminal, then choose this membership in your browser. Desktop sign-in and remote-host sign-in are separate.")
+                .bauspiel(Bauspiel.Typography.body)
+                .foregroundStyle(Bauspiel.Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button { showVerify.toggle() } label: {
+                LabelText(showVerify ? "Hide verification details" : "Verify after sign-in", role: Bauspiel.Typography.smallLabel)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+            }
+            .buttonStyle(.plain)
+
+            if showVerify {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Check the email and organization in the native status. CLI tasks also check exact identity and fresh limits before starting.")
                     Text("\(plan.organization)\nOrganization: \(plan.organizationUuid)")
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Bauspiel.Palette.ink)
                         .textSelection(.enabled)
-                    Button("Copy status command") { copy(plan.verificationCommand, label: "Status command copied") }
+                    Button { copy(plan.verificationCommand, label: "Status command copied") } label: {
+                        LabelText("Copy status command", role: Bauspiel.Typography.smallLabel)
+                    }
+                    .buttonStyle(SoftButtonStyle(compact: true))
                 }
-                .padding(.top, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentBlock(padding: 12)
             }
+
             HStack {
-                if let copied { Text(copied).font(.caption).foregroundStyle(.secondary) }
+                if let copied {
+                    HStack(spacing: 6) {
+                        DoneSign(size: 12)
+                        Text(copied)
+                            .bauspiel(Bauspiel.Typography.meta)
+                            .foregroundStyle(Bauspiel.Palette.grey)
+                    }
+                }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Copy login command") { copy(plan.command, label: "Login command copied") }
-                    .buttonStyle(.borderedProminent)
+                Button { dismiss() } label: { LabelText("Done") }
+                    .buttonStyle(BauspielQuietButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button { copy(plan.command, label: "Login command copied") } label: {
+                    LabelText("Copy login command")
+                }
+                .buttonStyle(InkButtonStyle())
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .font(.system(size: 12))
         .fixedSize(horizontal: false, vertical: true)
-        .padding(20)
+        .padding(24)
         .frame(width: 440)
+        .background(Bauspiel.Palette.page)
     }
 
     private func copy(_ command: String, label: String) {
