@@ -6,6 +6,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.8</title>
+            <pubDate>Thu, 10 Dec 2026 09:08:04 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.8</sparkle:version>
+            <sparkle:shortVersionString>0.5.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.8
+
+- **Closed Codex accounts open again.** Since 0.5.5, opening a Codex account that was closed could fail with "a file with the same name already exists". It now opens.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.8/OpenAccs-0.5.8.zip" length="6946678" type="application/octet-stream" sparkle:edSignature="P8zT7fBgBq4LC45wcdWvRZxyx5HykJ25n/zKgcX9LlItoXiowq23KQn71XWsXB8sfD0MOErcpoZKLVlGUO/AAg=="/>
+        </item>
+        <item>
             <title>0.5.7</title>
             <pubDate>Thu, 10 Dec 2026 08:40:52 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -37,29 +50,9 @@ OpenAccs now follows the rules of Anthropic and OpenAI for reading your limits.
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.6/OpenAccs-0.5.6.zip" length="6934448" type="application/octet-stream" sparkle:edSignature="MZVfbL/1aRYvAMGgO+OAB5H+CxA0Uf0E2gjp+kRPxXokPRqDO4kO72gbxn76ekO6Qohc7wS79CO9JCdYtlbVBA=="/>
         </item>
-        <item>
-            <title>0.5.5</title>
-            <pubDate>Tue, 08 Dec 2026 09:37:51 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.5</sparkle:version>
-            <sparkle:shortVersionString>0.5.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Shared MCP connections and Bauspiel UI
-
-Sign in to a remote MCP server once and use it across every Claude account, every Codex account, and Antigravity.
-
-- Local MCP gateway on `127.0.0.1:49159` stores each upstream OAuth token once in Keychain with a per-server refresh lock so concurrent apps never race on rotating tokens.
-- Clicking Connect inside Claude, Codex, or Antigravity completes upstream sign-in through OpenAccs's loopback callback and shares the connection across all environments.
-- New Connections pane in Settings and `openaccs mcp` CLI commands let you route, inspect, sign in, sign out, add, and remove remote MCP servers in one place.
-- Antigravity connects directly to OpenAccs's native Swift gateway without spawning `npx mcp-remote`.
-- Codex profiles share `mcp-oauth-locks` to prevent token refresh races across accounts.
-- Redesigned Settings, Setup, Connections, and popover UI in OpenRamble's Bauspiel style with Geologica Bauspiel typography, removing the redundant Setup details modal and consolidating preferences.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.5/OpenAccs-0.5.5.zip" length="6992343" type="application/octet-stream" sparkle:edSignature="sZsG2nZjQQtw91NAfO+OWzZujOy6WNn84rNgtXpJBMCHMvdSxlik3lQ1s0ZBBG77zKJxsXVaCfh2rbevmcHADQ=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: UNhwadK4i3dw2KQqic/KfwZaAHfMYkgNUzb8d9PHhAfy8415/QQ7uYx+FrCczZ4TWw+OvzF50p+LGV0OD8U3Bg==
-length: 4868
+edSignature: +B3XgZwwzp1jd27q/kPZNKPv2CC7XvGupiwyrBC9WivNHwJHqn2mhrm0RlUJwvs5KbAphqF0ZYROSehIEVe6DQ==
+length: 4005
 -->
