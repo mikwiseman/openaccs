@@ -156,6 +156,19 @@ public struct ClaudeCodeCLI: Sendable {
         )
     }
 
+    /// The `account/org` each folder under `claudeSignInsDir` is signed in to, by folder path: only the
+    /// non-secret `oauthAccount` the CLI writes into `.claude.json`, never its credential.
+    public func folderIdentities() -> [String: String] {
+        var result: [String: String] = [:]
+        for name in FS.names(in: paths.claudeSignInsDir) ?? [] {
+            let dir = paths.claudeSignInsDir.appending(path: name, directoryHint: .isDirectory)
+            guard let who = identity(configDir: dir), let account = who.accountUuid?.lowercased(),
+                  let org = who.organizationUuid?.lowercased() else { continue }
+            result[dir.path] = account + "/" + org
+        }
+        return result
+    }
+
     /// Per account and org, the first of `dirs` whose CLI is signed in to it, returned exactly as given
     /// (the CLI names its Keychain item after the exact string). A folder in `signedOut` serves only when its
     /// account has no other. Reads each folder's `.claude.json` once.

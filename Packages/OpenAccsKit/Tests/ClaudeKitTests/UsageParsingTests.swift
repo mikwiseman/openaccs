@@ -176,6 +176,22 @@ private func iso(_ string: String) -> Date {
         return home.paths.appSupport.appending(path: "Claude Code/\(name)", directoryHint: .notDirectory).path
     }
 
+    /// A sign-in that finishes in Terminal shows up as a new account/org in its folder; the CLI rewriting
+    /// the same file while it answers does not.
+    @Test func folderIdentitiesNameEachFolderMembership() throws {
+        let home = try TempHome()
+        let cli = ClaudeCodeCLI(paths: home.paths)
+        #expect(cli.folderIdentities().isEmpty)
+        let first = try signedIn(home, "cli-one", ["accountUuid": a.uppercased(), "organizationUuid": o])
+        _ = try signedIn(home, "cli-unfinished", nil)
+        let before = cli.folderIdentities()
+        #expect(before == [first: "\(a)/\(o)"])
+        _ = try signedIn(home, "cli-one", ["accountUuid": a, "organizationUuid": o, "emailAddress": "me@example.com"])
+        #expect(cli.folderIdentities() == before)
+        let second = try signedIn(home, "cli-two", ["accountUuid": b, "organizationUuid": p])
+        #expect(cli.folderIdentities() == [first: "\(a)/\(o)", second: "\(b)/\(p)"])
+    }
+
     func key(_ account: String, _ org: String) throws -> ClaudeAccountKey {
         try #require(ClaudeAccountKey(account: account, org: org))
     }

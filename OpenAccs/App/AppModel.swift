@@ -82,6 +82,9 @@ final class AppModel: PanelModel {
     private var limitHits: [ClaudeAccountKey: [UsageWindow.Kind: LimitHit]] = [:]
     private var seenHits: Set<LimitHit> = []
     private var transcriptWatcher: FileWatcher?
+    private var signInWatcher: FileWatcher?
+    /// The account/org each Claude Code folder is signed in to, as last seen.
+    private var cliSignIns: [String: String] = [:]
     private var liveCodex: CodexAccountInfo?
     private var lastFetch: [UUID: Date] = [:]
     private var codexAuthDate: Date?
@@ -146,6 +149,7 @@ final class AppModel: PanelModel {
             observeApps()
             watchCards()
             watchTranscripts()
+            watchCLISignIns()
             await syncClaude()
         }
         await refreshUsage(force: true)
@@ -237,6 +241,32 @@ final class AppModel: PanelModel {
                 await self?.noteLimitHits(in: changed.filter { $0.hasSuffix(".jsonl") })
             }
         }
+    }
+
+    /// A Claude Code sign-in finished in Terminal: read limits now, not at the next five-minute round. Only a
+    /// changed account/org counts, so the CLI rewriting `.claude.json` while it answers never loops.
+    private func watchCLISignIns() {
+        let dir = paths.claudeSignInsDir
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        cliSignIns = claudeCLI.folderIdentities()
+        let watcher = FileWatcher(paths: [dir], latency: 1)
+        signInWatcher = watcher
+        Task { [weak self] in
+            for await changed in watcher.changes where changed.contains(where: { $0.contains(".claude.json") }) {
+                await self?.cliSignInsChanged()
+            }
+        }
+    }
+
+    private func cliSignInsChanged() async {
+        let cli = claudeCLI
+        let now = await Task.detached { cli.folderIdentities() }.value
+        guard now != cliSignIns else { return }
+        cliSignIns = now
+        // A round already running may have asked before the sign-in finished.
+        while isRefreshing { try? await Task.sleep(for: .milliseconds(200)) }
+        for account in claudeAccounts { lastFetch[account.id] = nil }
+        await refreshUsage(force: false)
     }
 
     private func noteLimitHits(in files: [String]) async {
