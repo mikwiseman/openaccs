@@ -6,6 +6,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.9</title>
+            <pubDate>Thu, 10 Dec 2026 10:18:28 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.9</sparkle:version>
+            <sparkle:shortVersionString>0.5.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.9
+
+- **Chats nest again in every Claude window.** A chat that another chat started is shown under it in the sidebar. OpenAccs used to drop that link when it copied a chat into your other Claude accounts, so those accounts showed every chat flat. Copies now keep the link, and chats copied earlier get it back. An open window shows it after its next restart.
+- **Pins stay where you set them.** Copying a chat into another account no longer pins it there. Only **Sync pinned Claude chats** shares pins between windows.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.9/OpenAccs-0.5.9.zip" length="6948648" type="application/octet-stream" sparkle:edSignature="EwhftLK1EFerUzRzY+MZQo4abbpqZeO/d4iiE1ThbVC0R2YiJEO2CPmlutdWlCIXymfZJbYqWOr5ijUPewhGDQ=="/>
+        </item>
+        <item>
             <title>0.5.8</title>
             <pubDate>Thu, 10 Dec 2026 09:08:04 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -32,27 +46,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.7/OpenAccs-0.5.7.zip" length="6946334" type="application/octet-stream" sparkle:edSignature="SgxBv+HbqSHKjPKi+LHUsqjO+2PP2/9nAIACNBRAKEoI8zS3qT6pYSte0qQ1vJKodB1sfiLBod3U9Z7PZn6+DQ=="/>
         </item>
-        <item>
-            <title>0.5.6</title>
-            <pubDate>Thu, 10 Dec 2026 08:20:07 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.6</sparkle:version>
-            <sparkle:shortVersionString>0.5.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.6
-
-OpenAccs now follows the rules of Anthropic and OpenAI for reading your limits.
-
-- **Claude limits come from Claude Code.** Choose **Connect CLI…** in an account's menu and sign Claude Code in to that membership yourself. OpenAccs then asks Claude Code for the limits. OpenAccs no longer reads the Claude app's sign-in, no longer asks for access to Claude Safe Storage and no longer talks to claude.ai.
-- **Codex limits come from Codex.** OpenAccs asks Codex itself for the same numbers the Codex app shows. It no longer calls ChatGPT's servers or renews your Codex sign-in on its own.
-- **Memberships** are found from the folders the Claude app keeps on this Mac.
-- The sidebar order of the Claude app is left to Claude.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.6/OpenAccs-0.5.6.zip" length="6934448" type="application/octet-stream" sparkle:edSignature="MZVfbL/1aRYvAMGgO+OAB5H+CxA0Uf0E2gjp+kRPxXokPRqDO4kO72gbxn76ekO6Qohc7wS79CO9JCdYtlbVBA=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: +B3XgZwwzp1jd27q/kPZNKPv2CC7XvGupiwyrBC9WivNHwJHqn2mhrm0RlUJwvs5KbAphqF0ZYROSehIEVe6DQ==
-length: 4005
+edSignature: 26CnENdhzyQJLs13kwBE5aubuo0NDnhly0lJ0Xuob4Nl9qRHw6bmjzACPCC1OA4EfK2TWx91emHpveDkuSSKBA==
+length: 3796
 -->
