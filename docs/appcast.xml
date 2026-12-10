@@ -6,6 +6,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.7</title>
+            <pubDate>Thu, 10 Dec 2026 08:40:52 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.7</sparkle:version>
+            <sparkle:shortVersionString>0.5.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.7
+
+- **Claude limits appear by themselves after you connect.** When you finish **Connect CLI…** and Claude Code is signed in, OpenAccs reads that membership's limits within seconds. You no longer need to press Refresh or wait five minutes.
+- OpenAccs notices the sign-in from the account and organization Claude Code records in its own folder. It never reads the sign-in itself.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.7/OpenAccs-0.5.7.zip" length="6946334" type="application/octet-stream" sparkle:edSignature="SgxBv+HbqSHKjPKi+LHUsqjO+2PP2/9nAIACNBRAKEoI8zS3qT6pYSte0qQ1vJKodB1sfiLBod3U9Z7PZn6+DQ=="/>
+        </item>
+        <item>
             <title>0.5.6</title>
             <pubDate>Thu, 10 Dec 2026 08:20:07 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -43,26 +57,9 @@ Sign in to a remote MCP server once and use it across every Claude account, ever
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.5/OpenAccs-0.5.5.zip" length="6992343" type="application/octet-stream" sparkle:edSignature="sZsG2nZjQQtw91NAfO+OWzZujOy6WNn84rNgtXpJBMCHMvdSxlik3lQ1s0ZBBG77zKJxsXVaCfh2rbevmcHADQ=="/>
         </item>
-        <item>
-            <title>0.5.4</title>
-            <pubDate>Mon, 07 Dec 2026 10:47:57 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.4</sparkle:version>
-            <sparkle:shortVersionString>0.5.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Reconnect Claude Code tools
-
-If Stripe or another service keeps asking you to reconnect, open **Setup → Connect Claude** and choose the service. Approve the request in your browser. Claude Code receives the reply through a local connection, and OpenAccs checks that the service responds before showing success.
-
-- See Google Antigravity limits and share compatible tools, skills and instructions through Setup.
-- Use built-in browser tools in separate Codex profiles.
-- Check Claude CLI membership and available usage before running a task through the OpenAccs plugin.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.4/OpenAccs-0.5.4.zip" length="5920036" type="application/octet-stream" sparkle:edSignature="yk0nEdOzgaanNMueH1l1/zJbrewVlsv5wIwoHMSo2t5GU8DNXt3NgsV2GCo3sXubEu8PGsdKb3YfbevqXkKhBw=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: Ps2uoCfFoMy6VqJ3FA3arUK3AJIQEyixtnCQBUovZNa8swqRTNrBZhlP6OmeDt5wfspoCKEKKHznaZ+EmaMWAw==
-length: 5044
+edSignature: UNhwadK4i3dw2KQqic/KfwZaAHfMYkgNUzb8d9PHhAfy8415/QQ7uYx+FrCczZ4TWw+OvzF50p+LGV0OD8U3Bg==
+length: 4868
 -->
