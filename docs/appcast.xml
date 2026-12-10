@@ -6,6 +6,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.5</title>
+            <pubDate>Tue, 08 Dec 2026 09:37:51 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.5</sparkle:version>
+            <sparkle:shortVersionString>0.5.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Shared MCP connections and Bauspiel UI
+
+Sign in to a remote MCP server once and use it across every Claude account, every Codex account, and Antigravity.
+
+- Local MCP gateway on `127.0.0.1:49159` stores each upstream OAuth token once in Keychain with a per-server refresh lock so concurrent apps never race on rotating tokens.
+- Clicking Connect inside Claude, Codex, or Antigravity completes upstream sign-in through OpenAccs's loopback callback and shares the connection across all environments.
+- New Connections pane in Settings and `openaccs mcp` CLI commands let you route, inspect, sign in, sign out, add, and remove remote MCP servers in one place.
+- Antigravity connects directly to OpenAccs's native Swift gateway without spawning `npx mcp-remote`.
+- Codex profiles share `mcp-oauth-locks` to prevent token refresh races across accounts.
+- Redesigned Settings, Setup, Connections, and popover UI in OpenRamble's Bauspiel style with Geologica Bauspiel typography, removing the redundant Setup details modal and consolidating preferences.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.5/OpenAccs-0.5.5.zip" length="6992343" type="application/octet-stream" sparkle:edSignature="sZsG2nZjQQtw91NAfO+OWzZujOy6WNn84rNgtXpJBMCHMvdSxlik3lQ1s0ZBBG77zKJxsXVaCfh2rbevmcHADQ=="/>
+        </item>
+        <item>
             <title>0.5.4</title>
             <pubDate>Mon, 07 Dec 2026 10:47:57 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -38,28 +58,9 @@ If Stripe or another service keeps asking you to reconnect, open **Setup → Con
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.1/OpenAccs-0.5.1.zip" length="5654431" type="application/octet-stream" sparkle:edSignature="D6/HORAmeJhjMzDV32v459trLJynqlX/qjhdj4LYhW8lzLrCHsi5yyvjxIx3hVImCAoC0DMvYvIvgHSesKTpCA=="/>
         </item>
-        <item>
-            <title>0.5.0</title>
-            <pubDate>Fri, 30 Oct 2026 10:21:02 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.0</sparkle:version>
-            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Simpler accounts, limits and setup
-
-- Refresh Claude limits using the sign-in already in Claude. No separate live-limits connection.
-- Keep several Codex accounts open, with shared local chats and configuration.
-- Click an account to return to its existing window. Claude only restarts when you ask.
-- Find the exact account window through process and window IDs in the CLI.
-- A smaller Setup screen and native Liquid Glass controls.
-
-Claude limits may ask once for access to Claude Safe Storage in macOS Keychain. If a refresh fails, the last measurement keeps its original time.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.0/OpenAccs-0.5.0.zip" length="5247909" type="application/octet-stream" sparkle:edSignature="8asFK29SiHT/3GzgKu6i3h1VVlFOF6ah8VDPgk1TGw7ES32A/AZ3ENNXxcJ7+gnSvWHdkhteSJNfuDcza7NpDw=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: qPMsHUEZyDRigWnSl4WMH/SiaIj7k7+FN1VPaq+eiovv+ldL6KgnkyxDVJvMjTK96jds4RlGuRzQpTOs37jVCg==
-length: 4503
+edSignature: rpCmEZq7VZKG8ebkfzPsAmXScNp42liIF3ks2szp8MxCyVP8wAXQd26FsP3jCJsZT/XFXYqtgJ91PbYciCqKCQ==
+length: 4969
 -->

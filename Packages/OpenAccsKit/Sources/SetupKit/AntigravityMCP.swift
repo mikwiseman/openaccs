@@ -116,16 +116,44 @@ enum AntigravityMCP {
             return 0
         }
         let servers = inventory(source, plugins: plugins)
+        let gatewayState = MCPGatewayState.load(paths: context.paths)
+        let gatewayPlan = gatewayState.map { state in
+            var codexFile = context.url(".codex/config.toml")
+            if case .link = FileState.of(codexFile) { codexFile = codexFile.resolvingSymlinksInPath() }
+            return MCPGatewaySetup.plan(context, state: state, claude: source.claude, codexFile: codexFile, codex: source.codex)
+        }
+        let gatewayServers = gatewayPlan?.servers ?? [:]
         var current = native["mcpServers"] as? [String: Object] ?? [:], tracked = previous, changes = 0
-        for name in Set(servers.keys).union(previous.keys).sorted() {
+        for name in Set(servers.keys).union(gatewayServers.keys).union(previous.keys).sorted() {
             let existing = current[name]
             let hash = existing.map { Digest.sha256(Data(MCPSetup.json($0).utf8)) }
-            let owned = hash != nil && hash == previous[name]
+            let gwServer = gatewayServers[name]
+            let matchesSameUpstream: Bool = {
+                guard let existing, let gwServer else { return false }
+                if let url = existing["serverUrl"] as? String, url == gwServer.url, existing["headers"] == nil {
+                    return true
+                }
+                if let cmd = existing["command"] as? String,
+                   (cmd.hasSuffix("/Contents/MacOS/OpenAccs") || cmd.hasSuffix("/openaccs")),
+                   let args = existing["args"] as? [String], args.contains("antigravity-mcp") {
+                    return true
+                }
+                return false
+            }()
+            let owned = (hash != nil && hash == previous[name]) || matchesSameUpstream
             let server = servers[name]
-            if server == nil && !complete { continue }
-            let desired = server.flatMap { $0.issue == nil ? $0.native(context) : nil }
+            if server == nil && gwServer == nil && !complete { continue }
+
+            let desired: Object?
+            var note: String?
+            if let state = gatewayState, let gwServer, !gwServer.disabled {
+                desired = MCPGatewaySetup.antigravityGatewayEntry(for: gwServer, state: state)
+                note = nil
+            } else {
+                desired = server.flatMap { $0.issue == nil ? $0.native(context) : nil }
+                note = server?.issue
+            }
             var presence: SetupItem.Presence = .notShared
-            var note = server?.issue
             if let desired {
                 if let existing, AntigravitySetup.equal(existing, desired) {
                     presence = .same
@@ -139,15 +167,19 @@ enum AntigravityMCP {
                     presence = .differs
                     report.attention.append(.init(id: "antigravity.conflict." + name, text: "\(name) has different settings in Antigravity."))
                 }
-                if server?.disabled == true && note == nil { note = "Disabled" }
-                if server?.plugin != nil && server?.config["oauth"] != nil && note == nil { note = "Sign in with Antigravity" }
+                if gwServer != nil && gwServer?.disabled != true {
+                    if note == nil { note = "Shared via OpenAccs" }
+                } else {
+                    if server?.disabled == true && note == nil { note = "Disabled" }
+                    if server?.plugin != nil && server?.config["oauth"] != nil && note == nil { note = "Sign in with Antigravity" }
+                }
             } else {
                 if owned { current[name] = nil; changes += 1 }
                 tracked[name] = nil
             }
-            if let server {
-                report.items.append(.init(id: name, name: name, claude: server.claude ? .same : .missing,
-                    codex: server.codex ? .same : .missing, note: note, antigravity: presence))
+            if server != nil || gwServer != nil {
+                report.items.append(.init(id: name, name: name, claude: (server?.claude == true || gwServer != nil) ? .same : .missing,
+                    codex: (server?.codex == true || gwServer != nil) ? .same : .missing, note: note, antigravity: presence))
             }
         }
         var operations: [FileOperation] = []
@@ -157,8 +189,10 @@ enum AntigravityMCP {
         }
         if tracked != previous { operations.append(AntigravitySetup.write(tracked, to: record)) }
         if !operations.isEmpty {
+            let needsRegistry = gatewayPlan?.changes.contains { $0.id == "mcp.gateway.registry" } == true
             report.changes.append(.init(id: "antigravity.mcp", area: .antigravity,
-                title: "Update \(changes) Antigravity MCP servers", operations: operations))
+                title: "Update \(changes) Antigravity MCP servers", operations: operations,
+                requires: needsRegistry ? ["mcp.gateway.registry"] : []))
         }
         return current.count
     }

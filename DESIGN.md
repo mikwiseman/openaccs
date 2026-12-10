@@ -67,7 +67,7 @@ OpenAccs.app (SwiftUI MenuBarExtra, LSUIElement)
  └─ Packages/OpenAccsKit
      ├─ OpenAccsCore  Account, UsageSnapshot, Paths, AccountStore, SecretStore(Keychain), AtomicFile,
      │                ProcessRunner, LineProcess, ProcessList, FileWatcher, HTTPClient, JSON/JWT
-     ├─ ClaudeKit     ClaudeProfiles, CardSync, TranscriptMigration, ClaudeDesktopUsage
+     ├─ ClaudeKit     ClaudeProfiles, CardSync, TranscriptMigration, ClaudeCodeCLI
      ├─ CodexKit      CodexAuthFile, CodexAccounts (vault, profiles, add, usage)
      └─ LimitsKit     AntigravityUsage, ZaiUsage, KimiUsage, GrokBotUsage, GrokCLI
 ```
@@ -187,12 +187,26 @@ public struct GrokCLI: Sendable {
 
 ## UI
 
+- Bauspiel design language (shared with OpenRamble): warm paper `#FBFAF6` / charcoal `#161616` canvas, ink `#161616` / `#FBFAF6`, flat soft blocks `#E9E5DA` / `#302F2B`, Geologica Bauspiel Bold/ExtraBold lowercase labels, geometric meaning signs (green circle+tick = connected/synced, yellow triangle on ink edge = needs sign-in/review, blue dots = working, red = empty), flat block controls and switches, zero shadows or gradients.
 - `MenuBarExtra(.window)`, ~340 pt wide. Sections: **Claude**, **Codex**, then **Limits** (Antigravity, Grok, Kimi, Z.ai). Empty sections hidden.
-- Row: color dot, label, Open/Closed status and plan. Meters show remaining limits and reset times. Orange at 20% left, red when empty. Old measurements fade and keep their timestamp; refresh failures appear on the same row. A Claude row without a signed-in Claude Code says "Connect CLI for live limits".
+- Row: color dot, label, open/closed status and plan chip. Meters show remaining limits and reset times. Yellow bar at 20% left, red dot + empty when out. Old measurements fade and keep their timestamp; refresh failures appear on the same row. A Claude row without a signed-in Claude Code says "Connect CLI for live limits".
 - A small ✦ marks the account with the most left per product (least left across its main windows is highest; when every account is empty, the one back soonest); accounts that need sign-in never get it. Windows of one Claude account are scored once, and the ✦ goes on every window of the winner.
 - Click: Claude and Codex activate the existing profile or launch it. Limits rows open the provider usage page.
 - Running Claude profile with sessions it hasn't loaded: "3 new sessions · Restart" link; with other changes waiting, "4 changes · Restart".
-- Setup starts with Instructions, Skills and Tools plus Review setup. Details holds file-level choices, permissions and history.
+- Settings window uses a single segmented toolbar across three panes on the warm Bauspiel canvas:
+  - `Connections`: every remote HTTP MCP server routed through OpenAccs's loopback gateway (`127.0.0.1:49159`), grouped into Needs sign-in and Connected, with inline one-click route Apply when updates exist, Sign in, Reconnect, Sign out, Remove, pinned Add server button, and live gateway status.
+  - `Setup`: shared Instructions, Skills, Tools, Defaults, Antigravity, and ChatGPT Import as inline expandable rows inside one flat block (no separate Details modal), plus inline Edit instructions, Permissions menu, History/Undo sheet, and Review changes sheet.
+  - `General`: one compact block with Launch at login, Sync pinned Claude chats, automatic updates, and Check now.
+
+## Shared MCP gateway
+
+- `OpenAccs.app` runs a loopback-only HTTP/1.1 MCP gateway (`NWListener` bound to `127.0.0.1`, default port `49159`, persisted with a 256-bit local token in `mcp-gateway-state.json`, mode `0600`).
+- All remote HTTP MCP servers (OAuth 2.1, `headersHelper`, `bearer_token_env_var`, `env_http_headers`, Keychain secret headers, and public no-auth servers) are registered once in `mcp-gateway.json` and served at `http://127.0.0.1:<port>/mcp/<name>`.
+- Claude Code (`~/.claude.json`), Codex (`~/.codex/config.toml`, symlinked across all Codex profiles), and Antigravity (`~/.gemini/config/mcp_config.json`) all point at the same local gateway URL. Claude and Codex authenticate locally via `openaccs mcp-auth` (`headersHelper` / `http_headers_helper`); Antigravity uses a local `X-OpenAccs-Token` header natively (no `npx mcp-remote`).
+- Upstream OAuth 2.1 + PKCE grants live only in macOS Keychain (`is.wai.openaccs`, key `mcp-oauth:<hash>`) with a per-server actor refresh lock so concurrent Claude, Codex, and Antigravity sessions never race on rotating refresh tokens.
+- Clicking Connect in Claude, Codex, or Antigravity hits OpenAccs's brokered local OAuth 2.1 endpoints (`/.well-known/oauth-protected-resource/mcp/<name>`, `/oauth/as/<name>/{register,authorize,token}`), which run upstream OAuth using OpenAccs's own `127.0.0.1` callback, store the shared grant once for every app, and hand back to the client.
+- Security: rejects any browser `Origin` header (`403`), enforces loopback `Host`, checks `X-OpenAccs-Token` in constant time on `/mcp/<name>`, never follows HTTP redirects upstream, verifies RFC 8414 issuer identity, and binds every grant to its URL, issuer, and client ID.
+- Codex multi-profile homes also symlink `mcp-oauth-locks` to `~/.codex/mcp-oauth-locks`.
 - Context menu: Rename, Color, Show data folder, Remove.
 - Footer: Add account, Refresh (⌘R), Settings. Native Liquid Glass belongs to these controls; content stays calm.
 - Menu-bar icon: a template glyph with two concentric rings = what's left of 5h (outer) and 7d (inner) of the Claude profile you used last. A full ring = untouched, a faint empty ring = out, a thin outline = no reading (also a window without live limits).

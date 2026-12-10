@@ -8,6 +8,7 @@ import Foundation
 public struct ControlRequest: Codable, Sendable, Equatable {
     public enum Command: String, Codable, Sendable {
         case status, refresh, open, launch, restart, connect, rename, remove, add, memberships
+        case mcpStatus, mcpLogin, mcpLogout, mcpAdd, mcpRemove
     }
 
     /// What `add` adds.
@@ -24,14 +25,18 @@ public struct ControlRequest: Codable, Sendable, Equatable {
     public var key: String?
     /// add kimi/zai: "global" or "china".
     public var region: String?
+    /// mcpAdd: upstream HTTP MCP server URL.
+    public var url: String?
 
-    public init(_ command: Command, id: UUID? = nil, kind: Kind? = nil, name: String? = nil, key: String? = nil, region: String? = nil) {
+    public init(_ command: Command, id: UUID? = nil, kind: Kind? = nil, name: String? = nil,
+                key: String? = nil, region: String? = nil, url: String? = nil) {
         self.command = command
         self.id = id
         self.kind = kind
         self.name = name
         self.key = key
         self.region = region
+        self.url = url
     }
 }
 
@@ -43,12 +48,37 @@ public struct ControlResponse: Codable, Sendable, Equatable {
     /// Something the user should know that isn't about one account.
     public var notice: String?
     public var launch: ControlLaunchResult?
+    public var mcpPort: UInt16?
+    public var mcpServers: [ControlMCPServer]?
 
-    public init(error: String? = nil, accounts: [ControlAccount] = [], notice: String? = nil, launch: ControlLaunchResult? = nil) {
+    public init(error: String? = nil, accounts: [ControlAccount] = [], notice: String? = nil,
+                launch: ControlLaunchResult? = nil, mcpPort: UInt16? = nil, mcpServers: [ControlMCPServer]? = nil) {
         self.error = error
         self.accounts = accounts
         self.notice = notice
         self.launch = launch
+        self.mcpPort = mcpPort
+        self.mcpServers = mcpServers
+    }
+}
+
+public struct ControlMCPServer: Codable, Sendable, Equatable {
+    public enum Status: String, Codable, Sendable {
+        case connected, needsSignIn = "needs_sign_in", headerAuth = "header_auth", publicServer = "public"
+    }
+
+    public var name: String
+    public var url: String
+    public var gatewayURL: String
+    public var status: Status
+    public var disabled: Bool
+
+    public init(name: String, url: String, gatewayURL: String, status: Status, disabled: Bool = false) {
+        self.name = name
+        self.url = url
+        self.gatewayURL = gatewayURL
+        self.status = status
+        self.disabled = disabled
     }
 }
 

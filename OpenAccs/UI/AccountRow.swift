@@ -7,9 +7,7 @@ struct AccountRow: View {
     let row: PanelRow
     let model: any PanelModel
     let now: Date
-    /// Scrolls the list so this whole row shows, with the question it just opened.
     let reveal: () -> Void
-    /// Reopen sign-in for an expired account or API key.
     let signIn: (PanelRow) -> Void
 
     @State private var hovering = false
@@ -23,6 +21,7 @@ struct AccountRow: View {
     @State private var pulse = 0
     @State private var cliConnection: ClaudeCLIConnectionPlan?
     @FocusState private var nameFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Confirm { case restartClaude, remove }
 
@@ -38,7 +37,6 @@ struct AccountRow: View {
             (row.membership?.verified == false || now.timeIntervalSince(row.usage?.asOf ?? .distantPast) > 300))
     }
 
-    /// Meters and captions start under the label, not under the dot.
     static let indent: CGFloat = 18
 
     var body: some View {
@@ -50,7 +48,6 @@ struct AccountRow: View {
                     ForEach(meters, id: \.meterTitle) { Meter(window: $0, now: now, showsResetColumn: showsResetColumn) }
                 }
                 .padding(.leading, Self.indent)
-                // Old numbers fade, so nobody picks an account on a guess.
                 .opacity(usageIsUncertain ? 0.5 : 1)
                 .allowsHitTesting(false)
             }
@@ -62,10 +59,9 @@ struct AccountRow: View {
                     .transition(.opacity.combined(with: .offset(y: -4)))
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // The row is a button underneath its content; text lets clicks through, links keep theirs.
         .background {
             Button(action: tap) { Color.clear }
                 .buttonStyle(RowButtonStyle(hovering: hovering && confirm == nil && !renaming))
@@ -79,7 +75,7 @@ struct AccountRow: View {
         .onChange(of: row.state) { old, new in if old == .idle && new != .idle { pulse += 1 } }
         .onChange(of: row.usage?.asOf) { _, _ in pulse += 1 }
         .onChange(of: confirm) { _, new in if new != nil { reveal() } }
-        .animation(.snappy(duration: 0.22), value: confirm)
+        .animation(reduceMotion ? nil : Bauspiel.Motion.slide, value: confirm)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spokenSummary)
         .accessibilityAddTraits(.isButton)
@@ -97,25 +93,27 @@ struct AccountRow: View {
                 TextField("Name", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Bauspiel.Palette.ink)
                     .focused($nameFocused)
                     .onSubmit(commitRename)
                     .onExitCommand { renaming = false }
                     .onAppear { nameFocused = true }
                     .padding(.horizontal, 6)
                     .frame(height: 22)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.primary.opacity(0.07)))
+                    .background(RoundedRectangle(cornerRadius: Bauspiel.Radius.block, style: .continuous).fill(Bauspiel.Palette.soft))
                     .padding(.horizontal, -6)
             } else {
                 HStack(spacing: 5) {
                     Text(row.label)
                         .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Bauspiel.Palette.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
                     if namesProvider {
                         Text(row.provider.displayName)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .bauspiel(Bauspiel.Typography.body)
+                            .foregroundStyle(Bauspiel.Palette.grey)
                             .lineLimit(1)
                             .fixedSize(horizontal: row.provider == .antigravity, vertical: false)
                     }
@@ -135,15 +133,15 @@ struct AccountRow: View {
             Spacer(minLength: 10)
             if let status {
                 Text(status)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                     .fixedSize()
                     .padding(.trailing, 6)
                     .allowsHitTesting(false)
             }
             if let plan = row.plan {
                 let chip = row.provider == .antigravity && plan.hasPrefix("Google AI ") ? String(plan.dropFirst("Google AI ".count)) : plan
-                Chip(text: chip).allowsHitTesting(false)
+                BlockChip(text: chip).allowsHitTesting(false)
             }
             Menu { menu } label: {
                 Image(systemName: "ellipsis")
@@ -154,7 +152,7 @@ struct AccountRow: View {
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Bauspiel.Palette.grey)
             .disabled(busy || renaming)
             .accessibilityLabel("Actions for \(row.label)")
             .help("Actions for \(row.label)")
@@ -165,54 +163,69 @@ struct AccountRow: View {
     private var status: String? {
         switch row.provider {
         case .claude:
-            if row.membership?.selected == false { "Other membership" }
-            else { row.state == .running ? "Open" : "Closed" }
-        case .codex: row.state == .idle ? "Closed" : "Open"
+            if row.membership?.selected == false { "other" }
+            else { row.state == .running ? "open" : "closed" }
+        case .codex: row.state == .idle ? "closed" : "open"
         case .antigravity, .grok, .kimi, .zai: nil
         }
     }
 
     @ViewBuilder private var caption: some View {
         if let failure {
-            Label(failure, systemImage: "exclamationmark.circle")
-                .foregroundStyle(.red)
-                .captionStyle(lines: 2)
-                .allowsHitTesting(false)
+            HStack(spacing: 6) {
+                NeedSign(size: 12)
+                Text(failure)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .allowsHitTesting(false)
         } else if let working {
             HStack(spacing: 8) {
-                Text(working).foregroundStyle(.secondary).allowsHitTesting(false)
-                Button("Cancel") { task?.cancel() }.buttonStyle(.inlineLink)
+                WorkingDots(size: 12)
+                Text(working)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
+                    .allowsHitTesting(false)
+                Button { task?.cancel() } label: { LabelText("Cancel", role: Bauspiel.Typography.smallLabel) }
+                    .buttonStyle(BauspielQuietButtonStyle())
             }
-            .captionStyle()
         } else if row.needsSignIn && row.provider != .claude {
-            HStack(spacing: 0) {
-                Text(signedOutNote).foregroundStyle(.orange).allowsHitTesting(false)
-                separator
-                Button(usesKey ? "Replace key" : "Sign in") {
+            HStack(spacing: 8) {
+                NeedSign(size: 12)
+                Text(signedOutNote)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.ink)
+                    .allowsHitTesting(false)
+                Button {
                     if row.provider == .codex || row.provider == .antigravity { tap() } else { signIn(row) }
+                } label: {
+                    LabelText(usesKey ? "Replace key" : "Sign in", role: Bauspiel.Typography.smallLabel)
                 }
-                    .buttonStyle(.inlineLink)
+                .buttonStyle(BauspielQuietButtonStyle())
             }
-            .captionStyle()
         } else {
             let notes = notes
             let error = row.error
             if !notes.isEmpty || error != nil {
-                HStack(spacing: 0) {
+                HStack(spacing: 6) {
                     if let error {
-                        Text(error).foregroundStyle(.secondary).allowsHitTesting(false)
-                        if !notes.isEmpty { separator }
+                        Text(error).foregroundStyle(Bauspiel.Palette.grey).allowsHitTesting(false)
                     }
-                    Text(notes).foregroundStyle(.secondary).allowsHitTesting(false)
+                    if !notes.isEmpty {
+                        Text(notes).foregroundStyle(Bauspiel.Palette.grey).allowsHitTesting(false)
+                    }
                 }
-                .captionStyle(lines: 2)
+                .bauspiel(Bauspiel.Typography.meta)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private var usesKey: Bool { row.provider == .kimi || row.provider == .zai }
 
-    /// Says what stopped working, so the link next to it reads as the fix. Claude rows say it in their limits line.
     private var signedOutNote: String {
         switch row.provider {
         case .kimi, .zai: row.error ?? "Key no longer works"
@@ -220,17 +233,11 @@ struct AccountRow: View {
         }
     }
 
-    private var separator: some View {
-        Text("  ·  ").foregroundStyle(.tertiary).allowsHitTesting(false)
-    }
-
-    /// Limits rows don't sit under a product heading, so a custom label also names the provider.
     private var namesProvider: Bool {
         row.provider != .claude && row.provider != .codex
             && !row.label.localizedCaseInsensitiveContains(row.provider.displayName)
     }
 
-    /// Banked resets, credits and staleness, quiet.
     private var notes: String {
         guard let usage = row.usage else { return "" }
         var parts: [String] = []
@@ -240,10 +247,9 @@ struct AccountRow: View {
             parts.append(UsageText.updated(usage.asOf, now: now))
         }
         if let staleNote, row.error?.hasPrefix(staleNote) != true { parts.append(staleNote) }
-        return parts.joined(separator: "  ·  ")
+        return parts.joined(separator: "  ")
     }
 
-    /// What Remove really does, per provider.
     private var removalNote: String {
         switch row.provider {
         case .claude: "OpenAccs forgets it. The Claude profile and its history stay on disk."
@@ -266,32 +272,34 @@ struct AccountRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Bauspiel.Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.meta)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { confirm = nil }
-                    .buttonStyle(.pill)
+                Button { confirm = nil } label: { LabelText("Cancel", role: Bauspiel.Typography.smallLabel) }
+                    .buttonStyle(SoftButtonStyle(compact: true))
                     .keyboardShortcut(.cancelAction)
-                Button(kind == .remove ? "Remove" : "Restart") {
+                Button {
                     confirm = nil
                     if kind == .restartClaude {
                         restart()
                     } else {
                         model.remove(row.id)
                     }
+                } label: {
+                    LabelText(kind == .remove ? "Remove" : "Restart", role: Bauspiel.Typography.smallLabel)
                 }
-                .buttonStyle(PillButtonStyle(prominent: true, tint: kind == .remove ? .red : .accentColor))
+                .buttonStyle(InkButtonStyle(compact: true))
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(10)
+        .contentBlock(padding: 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.primary.opacity(0.05)))
         .contentShape(.rect)
     }
 
@@ -347,9 +355,6 @@ struct AccountRow: View {
                 do {
                     try await model.open(row.id)
                 } catch AppError.selectMembership(_) {
-                    // The window opened. Its current membership is already shown in the row;
-                    // choosing another membership is a native Claude action, not an open failure.
-                    // CLI callers still receive the error and cannot mistake this for a switch.
                 }
             }
         default:
@@ -367,7 +372,6 @@ struct AccountRow: View {
         renaming = false
     }
 
-    /// Runs an action; shows `caption` only if it takes long enough to notice, pulses on success.
     private func run(_ caption: String, _ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         failure = nil
@@ -375,7 +379,7 @@ struct AccountRow: View {
         task = Task {
             let reveal = Task {
                 try await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }   // finished just as the delay ran out
+                guard !Task.isCancelled else { return }
                 working = caption
             }
             do {
@@ -401,12 +405,12 @@ struct AccountRow: View {
         else if row.needsSignIn { parts.append(signedOutNote + (usesKey ? "" : ", sign in again")) }
         else if let error = row.error { parts.append(error) }
         if let waiting = ControlAccount.pendingText(new: row.pendingSessions, changed: row.pendingChanges) { parts.append(waiting) }
-        if !notes.isEmpty { parts.append(notes.replacingOccurrences(of: "  ·  ", with: ", ")) }
+        if !notes.isEmpty { parts.append(notes) }
         return parts.joined(separator: ", ")
     }
 }
 
-/// The row's own surface: a soft fill on hover, a firmer one while pressed.
+/// Flat Bauspiel hover/press surface for account rows.
 private struct RowButtonStyle: ButtonStyle {
     let hovering: Bool
 
@@ -414,15 +418,9 @@ private struct RowButtonStyle: ButtonStyle {
         configuration.label
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.primary.opacity(configuration.isPressed ? 0.1 : hovering ? 0.055 : 0))
+                RoundedRectangle(cornerRadius: Bauspiel.Radius.large, style: .continuous)
+                    .fill(configuration.isPressed ? Bauspiel.Palette.soft2 : hovering ? Bauspiel.Palette.soft : .clear)
             )
             .contentShape(.rect)
-    }
-}
-
-private extension View {
-    func captionStyle(lines: Int = 1) -> some View {
-        font(.system(size: 11)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
     }
 }

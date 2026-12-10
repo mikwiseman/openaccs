@@ -82,10 +82,10 @@ Default to two rounds; never exceed the recorded budget. Stop when the objective
 
 Practical cases:
 
-- **Stoli:** Claude proposes new data sources and tests their usefulness; Codex integrates only the chosen ideas. Distinguish a source's website/catalog from a tested downloadable dataset.
+- **Data research:** Claude proposes new data sources and tests their usefulness; Codex integrates only the chosen ideas. Distinguish a source's website/catalog from a tested downloadable dataset.
 - **Hardware:** independent critique → rebuttal → revision, with the complete input brief available to each reviewer. Do not imply stalled browsing completed.
-- **BBF:** adversarial review of the same frozen material; report substantive objections instead of votes.
-- **AiGid:** preserve the current session, checkout and defect checkpoint. Stop its old auto-resume before account handoff. A passed baseline need not be rerun until relevant code changes.
+- **Proposal review:** adversarial review of the same frozen material; report substantive objections instead of votes.
+- **Debugging:** preserve the current session, checkout and defect checkpoint. Stop its old auto-resume before account handoff. A passed baseline need not be rerun until relevant code changes.
 
 ### Quota or interruption handoff
 

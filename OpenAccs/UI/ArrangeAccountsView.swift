@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import OpenAccsCore
 
-/// A compact outline: moving an account never invokes its normal click-to-open action.
+/// Reorder sections and accounts in Bauspiel style.
 struct ArrangeAccountsView: View {
     let model: any PanelModel
     let done: () -> Void
@@ -17,45 +17,57 @@ struct ArrangeAccountsView: View {
         let index = siblings.firstIndex { $0.id == selection }
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Arrange accounts").font(.system(size: 17, weight: .semibold))
+                LabelText("arrange accounts", role: Bauspiel.Typography.heading)
+                    .foregroundStyle(Bauspiel.Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text("Drag sections or accounts into place.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .bauspiel(Bauspiel.Typography.note)
+                    .foregroundStyle(Bauspiel.Palette.grey)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             .padding(.top, 16)
             .padding(.bottom, 8)
 
             OrderTable(lines: lines, selection: $selection, move: move)
                 .frame(height: min(CGFloat(lines.count) * OrderTable.rowHeight + 20, PanelView.maxListHeight - 64))
 
-            Divider().padding(.horizontal, 20)
-            HStack(spacing: 3) {
+            Rectangle().fill(Bauspiel.Palette.soft).frame(height: 1.5)
+
+            HStack(spacing: 6) {
                 Button {
                     if let selected, let index, index > 0 { move(selected, before: siblings[index - 1]) }
-                } label: { Image(systemName: "arrow.up") }
+                } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
+                }
+                .buttonStyle(IconBlockButtonStyle(size: 26))
                 .disabled(index.map { $0 == 0 } ?? true)
                 .keyboardShortcut(.upArrow, modifiers: .option)
                 .accessibilityLabel("Move up")
                 .help("Move up (⌥↑)")
+
                 Button {
                     if let selected, let index, index + 1 < siblings.count {
                         move(selected, before: siblings.dropFirst(index + 2).first)
                     }
-                } label: { Image(systemName: "arrow.down") }
+                } label: {
+                    Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
+                }
+                .buttonStyle(IconBlockButtonStyle(size: 26))
                 .disabled(index.map { $0 + 1 >= siblings.count } ?? true)
                 .keyboardShortcut(.downArrow, modifiers: .option)
                 .accessibilityLabel("Move down")
                 .help("Move down (⌥↓)")
+
                 Spacer()
-                Button("Done", action: done)
-                    .buttonStyle(.prominentPill)
+
+                Button { done() } label: { LabelText("Done", role: Bauspiel.Typography.smallLabel) }
+                    .buttonStyle(InkButtonStyle(compact: true))
                     .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(.pill)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
+        .background(Bauspiel.Palette.page)
         .onExitCommand(perform: done)
     }
 
@@ -91,7 +103,6 @@ private struct OrderLine: Identifiable, Equatable {
     }
 }
 
-/// AppKit owns the drag session, insertion line, edge scrolling and keyboard selection.
 private struct OrderTable: NSViewRepresentable {
     static let rowHeight: CGFloat = 30
     let lines: [OrderLine]
@@ -156,17 +167,21 @@ private struct OrderTable: NSViewRepresentable {
                 if let color = line.color {
                     AccountDot(color: AccountColor.color(color), filled: line.filled)
                 }
-                Text(line.title)
-                    .font(.system(size: line.accountID == nil ? 12 : 13, weight: line.accountID == nil ? .semibold : .regular))
-                    .lineLimit(1).truncationMode(.middle)
                 if line.accountID == nil {
-                    Rectangle().fill(.separator).frame(height: 0.5)
+                    LabelText(line.title, role: Bauspiel.Typography.smallLabel)
+                        .foregroundStyle(Bauspiel.Palette.grey)
+                        .lineLimit(1)
+                    Rectangle().fill(Bauspiel.Palette.soft).frame(height: 1)
                 } else {
+                    Text(line.title)
+                        .bauspiel(Bauspiel.Typography.body)
+                        .foregroundStyle(Bauspiel.Palette.ink)
+                        .lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                 }
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Bauspiel.Palette.grey)
                     .opacity(movable ? 1 : 0)
                     .accessibilityHidden(true)
             }
@@ -206,7 +221,6 @@ private struct OrderTable: NSViewRepresentable {
             return true
         }
 
-        /// Sections snap around whole groups. Accounts can only land between siblings.
         private func destination(_ info: any NSDraggingInfo, in table: NSTableView) -> (source: OrderLine, gap: Int)? {
             let lines = view.lines
             guard info.draggingSource as? NSTableView === table,
@@ -234,7 +248,6 @@ private struct OrderTable: NSViewRepresentable {
     }
 }
 
-/// The cell is a label. Let its table row receive mouse-downs, including on the grip.
 private final class OrderCell<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
