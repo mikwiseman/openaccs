@@ -74,7 +74,12 @@ public actor CodexAccounts {
             let source = paths.codexHome.appending(path: name), destination = home.appending(path: name)
             try fm.createDirectory(at: source, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if destination.resolvingSymlinksInPath().standardizedFileURL == source.standardizedFileURL { continue }
+            // A closed profile's own lock folder holds only stale lock files: it gives way to the shared one.
             // Never replace a pre-existing private history directory.
+            if name.hasSuffix("-locks"), let entries = try? fm.contentsOfDirectory(atPath: destination.path),
+               entries.allSatisfy({ $0.hasSuffix(".lock") }) {
+                try fm.removeItem(at: destination)
+            }
             try fm.createSymbolicLink(at: destination, withDestinationURL: source)
         }
         try prepareProjectSidebar(in: home)

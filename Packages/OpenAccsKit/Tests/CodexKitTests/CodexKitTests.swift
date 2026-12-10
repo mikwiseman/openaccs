@@ -109,6 +109,33 @@ import Testing
         #expect(try box.live() == Fake.auth("ana"))
     }
 
+    /// Profiles from before 0.5.5 hold their own lock folders, made by Codex. A closed profile's stale lock files
+    /// give way to the shared folder; anything else in it, and any history folder, is never replaced.
+    @Test func aClosedProfileTradesItsOwnLockFoldersForTheSharedOnes() async throws {
+        let box = try Sandbox()
+        let fm = FileManager.default
+        try box.setLive(Fake.auth("ana"))
+        try box.park(Fake.auth("bob"), as: "bob")
+        let home = box.accounts.profileHome(Fake.info("bob"))
+        for name in ["mcp-oauth-locks", "thread-writer-locks"] {
+            try fm.createDirectory(at: home.appending(path: name), withIntermediateDirectories: true)
+            try Data().write(to: home.appending(path: "\(name)/0123.lock"))
+        }
+        _ = try await box.accounts.open(Fake.info("bob"), activate: false)
+        for name in ["mcp-oauth-locks", "thread-writer-locks"] {
+            let shared = box.paths.codexHome.appending(path: name)
+            #expect(try fm.destinationOfSymbolicLink(atPath: home.appending(path: name).path) == shared.path)
+        }
+
+        let other = try Sandbox()
+        try other.park(Fake.auth("bob"), as: "bob")
+        let kept = other.accounts.profileHome(Fake.info("bob")).appending(path: "mcp-oauth-locks")
+        try fm.createDirectory(at: kept, withIntermediateDirectories: true)
+        try Data("not a lock".utf8).write(to: kept.appending(path: "notes.txt"))
+        await #expect(throws: (any Error).self) { _ = try await other.accounts.open(Fake.info("bob"), activate: false) }
+        #expect(try Data(contentsOf: kept.appending(path: "notes.txt")) == Data("not a lock".utf8))
+    }
+
     @Test func bundledBrowserResolvesInsideEachProfileAfterSetup() async throws {
         let box = try Sandbox()
         let fm = FileManager.default
