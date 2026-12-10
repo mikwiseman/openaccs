@@ -315,8 +315,12 @@ struct AccountRow: View {
                 run("Reading memberships…") { try await model.importClaudeMemberships(row.id) }
             }
             Button("Connect CLI…") {
-                do { cliConnection = try model.claudeCLIConnection(row.id) }
-                catch { failure = error.localizedDescription }
+                do {
+                    cliConnection = try model.claudeCLIConnection(row.id)
+                    // The menu-bar panel never makes the app active, so a sheet on it would spend
+                    // its first click on activation and only press a button on the second.
+                    NSApp.activate()
+                } catch { failure = error.localizedDescription }
             }
         }
         if row.provider == .claude && row.state == .running {
