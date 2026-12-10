@@ -88,6 +88,8 @@ class SelectionTests(unittest.TestCase):
                 response = {"accounts": rows}
                 if request["command"] == "open" and self.mode == "failed":
                     response["error"] = "Profile is busy"
+                elif request["command"] == "open" and self.mode == "membership":
+                    response["error"] = "Select Work in Claude’s account menu. This window is using another membership."
                 connection.sendall(json.dumps(response).encode() + b"\n")
 
     def run_cli(self, *args):
@@ -124,6 +126,18 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertIn("Profile is busy", result.stderr)
+
+    def test_membership_selection_error_never_reports_success(self):
+        self.mode = "membership"
+        for command in ["use", "open", "switch"]:
+            for options in [[], ["--json"]]:
+                with self.subTest(command=command, options=options):
+                    self.opened = False
+                    result = self.run_cli(command, "Work", *options)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Select Work in Claude’s account menu.", result.stderr)
+                    self.assertIn("This window is using another membership.", result.stderr)
 
     def test_plain_use_keeps_its_existing_message(self):
         result = self.run_cli("use", "Work")

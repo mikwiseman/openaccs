@@ -36,6 +36,17 @@ import Testing
         #expect(try box.vault("bob") == rotated)
     }
 
+    @Test func reopeningASignedOutWindowLetsTheNativeAppRenewItsLogin() async throws {
+        let box = try Sandbox()
+        try box.park(Fake.auth("bob"), as: "bob")
+        let home = box.accounts.profileHome(Fake.info("bob"))
+        let pid = try await box.accounts.open(Fake.info("bob"), activate: false)
+        try FileManager.default.removeItem(at: home.appending(path: "auth.json"))
+        #expect(try await box.accounts.open(Fake.info("bob"), activate: false) == pid)
+        #expect(!FileManager.default.fileExists(atPath: home.appending(path: "auth.json").path))
+        #expect(box.app.profileLaunches == [home.path])
+    }
+
     @Test func profilesShareSetupButKeepTheirOwnAuth() async throws {
         let box = try Sandbox()
         let config = box.paths.codexHome.appending(path: "config.toml")
@@ -45,6 +56,41 @@ import Testing
         let home = box.accounts.profileHome(Fake.info("bob"))
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: home.appending(path: "config.toml").path) == config.path)
         #expect(CodexAuthFile.identity(of: try Data(contentsOf: home.appending(path: "auth.json"))) == Fake.info("bob"))
+    }
+
+    @Test func existingAndNewProfilesSeeTheLocalPluginSetup() async throws {
+        let box = try Sandbox()
+        let source = box.paths.codexHome
+        let fm = FileManager.default
+        try box.park(Fake.auth("bob"), as: "bob")
+        try box.park(Fake.auth("ana"), as: "ana")
+        _ = try await box.accounts.open(Fake.info("bob"), activate: false)
+        let config = """
+        model = "example"
+        [marketplaces.studio]
+        source_type = "local"
+        source = "/example"
+        [plugins."design@studio"]
+        enabled = true
+        """
+        try Data(config.utf8).write(to: source.appending(path: "config.toml"))
+        for name in ["rules", "agents", "plugins/cache/studio/design/1/skills", "plugins/cache/private-team/private/1"] {
+            try fm.createDirectory(at: source.appending(path: name), withIntermediateDirectories: true)
+        }
+        try Data("[]".utf8).write(to: source.appending(path: "keybindings.json"))
+        let index = ".tmp/bundled-marketplaces/default/.agents/plugins/marketplace.json"
+        try fm.createDirectory(at: source.appending(path: index).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: source.appending(path: index))
+        for user in ["bob", "ana"] {
+            _ = try await box.accounts.open(Fake.info(user), activate: false)
+            let home = box.accounts.profileHome(Fake.info(user))
+            for name in ["config.toml", "rules", "agents", "keybindings.json", "plugins/cache/studio/design/1/skills"] {
+                #expect(home.appending(path: name).resolvingSymlinksInPath().path == source.appending(path: name).resolvingSymlinksInPath().path)
+            }
+            #expect(try Data(contentsOf: home.appending(path: index)) == Data("{}".utf8))
+            #expect(!fm.fileExists(atPath: home.appending(path: "plugins/cache/private-team").path))
+            #expect(try Data(contentsOf: home.appending(path: "auth.json")) == Fake.auth(user))
+        }
     }
 
     @Test func profilesShareHistoryAndWriterLocksWithoutSharingTheLogin() async throws {
@@ -61,6 +107,38 @@ import Testing
             #expect(try String(contentsOf: shared.appending(path: "probe"), encoding: .utf8) == "new content")
         }
         #expect(try box.live() == Fake.auth("ana"))
+    }
+
+    @Test func bundledBrowserResolvesInsideEachProfileAfterSetup() async throws {
+        let box = try Sandbox()
+        let fm = FileManager.default
+        let cache = "plugins/cache/openai-bundled"
+        let service = "browser/1/scripts/browser-service.mjs"
+        let shared = box.paths.codexHome.appending(path: cache)
+        try fm.createDirectory(at: shared.appending(path: service).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("bundled".utf8).write(to: shared.appending(path: service))
+        try Data("[marketplaces.openai-bundled]\nsource_type = \"local\"\nsource = \"/example\"\n".utf8)
+            .write(to: box.paths.codexHome.appending(path: "config.toml"))
+
+        for user in ["existing", "new"] {
+            let info = Fake.info(user)
+            try box.park(Fake.auth(user), as: user)
+            let profile = box.accounts.profileHome(info)
+            let local = profile.appending(path: cache)
+            if user == "existing" {
+                try fm.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.createSymbolicLink(at: local, withDestinationURL: shared)
+            }
+            _ = try await box.accounts.open(info, activate: false)
+            let file = local.appending(path: service)
+            let expected = profile.resolvingSymlinksInPath().appending(path: "\(cache)/\(service)")
+            try #require(file.resolvingSymlinksInPath().path == expected.path)
+            #expect(try Data(contentsOf: file) == Data("bundled".utf8))
+            try Data("profile update".utf8).write(to: file)
+            _ = try await box.accounts.open(info, activate: false)
+            #expect(try Data(contentsOf: file) == Data("profile update".utf8))
+            #expect(try Data(contentsOf: shared.appending(path: service)) == Data("bundled".utf8))
+        }
     }
 
     @Test func launchSharesTheNativeDatabaseDirectoryAndKeepsAuthPrivate() throws {
@@ -143,19 +221,6 @@ import Testing
         #expect(CodexAuthFile.identity(of: try file(accountId: "acct-bob")) == nil)  // ana's id_token, bob's workspace
         #expect(CodexAuthFile.identity(of: try file(accountId: "acct-ana")) == Fake.info("ana"))
         #expect(CodexAuthFile.identity(of: try file(accountId: nil))?.accountId == "acct-ana")
-    }
-
-    @Test func mergeKeepsUnknownFieldsAndStampsRefresh() throws {
-        let merged = try #require(CodexAuthFile.merging(
-            Fake.auth("ana"), refreshed: ["access_token": "new-a", "refresh_token": "new-r"], at: Date(timeIntervalSince1970: 1_800_000_000)
-        ))
-        let root = try #require(JSON.object(merged))
-        #expect(Fake.tokens(merged)["access_token"] as? String == "new-a")
-        #expect(Fake.tokens(merged)["refresh_token"] as? String == "new-r")
-        #expect(Fake.tokens(merged)["id_token"] as? String == Fake.tokens(Fake.auth("ana"))["id_token"] as? String)
-        #expect(root["last_refresh"] as? String == "2027-01-15T08:00:00.000Z")
-        #expect(root["unknown_future_field"] != nil)
-        #expect(root["OPENAI_API_KEY"] is NSNull)
     }
 }
 
@@ -396,142 +461,95 @@ import Testing
 }
 
 @Suite struct UsageTests {
-    static let tokenURL = "https://auth.openai.com/oauth/token"
-    static let usageURL = "https://chatgpt.com/backend-api/wham/usage"
-    static let pro = #"{"plan_type":"pro","rate_limit":{"allowed":true,"limit_reached":false,"primary_window":{"used_percent":88,"limit_window_seconds":604800,"reset_after_seconds":401341,"reset_at":1792874740},"secondary_window":null},"additional_rate_limits":null,"credits":{"has_credits":false,"unlimited":false,"balance":"0"},"spend_control":{"reached":false,"individual_limit":null},"rate_limit_reset_credits":{"available_count":0,"applicable_available_count":0}}"#
-
-    func refreshAnswer(_ name: String) -> String {
-        let fresh = Fake.tokens(Fake.auth(name, accessExpires: Date().addingTimeInterval(10 * 86_400), refresh: "rt.new"))
-        let body: [String: Any] = ["id_token": fresh["id_token"]!, "access_token": fresh["access_token"]!, "refresh_token": "rt.new.\(name)"]
-        return String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self)
+    /// `account/rateLimits/read` as codex-cli 0.174 answers for a Pro workspace.
+    static func pro(_ name: String) -> Data {
+        Data(#"{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","limitName":null,"normalModelSlug":null,"primary":{"usedPercent":88,"windowDurationMins":10080,"resetsAt":1792874740},"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"individualLimit":null,"spendControlReached":false,"planType":"pro","rateLimitReachedType":null},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":88,"windowDurationMins":10080,"resetsAt":1792874740},"secondary":null}},"rateLimitResetCredits":{"availableCount":0,"credits":[]},"accountId":"acct-\#(name)","rateLimitUpsell":null}"#.utf8)
     }
 
-    @Test func refreshesAnExpiringParkedLoginAndStoresItFirst() async throws {
+    @Test func theLiveLoginIsAskedInTheDefaultHome() async throws {
+        let box = try Sandbox()
+        let live = Fake.auth("ana")
+        try box.setLive(live)
+        box.app.limits["default"] = .success(Self.pro("ana"))
+        let usage = try await box.accounts.usage(Fake.info("ana"))
+        #expect(usage.plan == "pro")
+        #expect(usage.source == "Codex")
+        #expect(box.app.limitsAsked == ["default"])
+        #expect(try box.live() == live)
+        #expect(box.secrets.writes == 0)
+    }
+
+    @Test func aProfileIsAskedInItsOwnHome() async throws {
         let box = try Sandbox()
         try box.setLive(Fake.auth("ana"))
-        try box.park(Fake.auth("bob", accessExpires: Date().addingTimeInterval(120)), as: "bob")
-        box.http.on(Self.tokenURL, .init(json: refreshAnswer("bob")))
-        box.http.on(Self.usageURL, .init(json: Self.pro))
+        let home = box.accounts.profileHome(Fake.info("bob"))
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let rotated = Fake.auth("bob", refresh: "rt.rotated")
+        try rotated.write(to: home.appending(path: "auth.json"))
+        try box.park(Fake.auth("bob"), as: "bob")
+        box.app.limits[home.path] = .success(Self.pro("bob"))
+        _ = try await box.accounts.usage(Fake.info("bob"))
+        #expect(box.app.limitsAsked == [home.path])
+        // The profile keeps the login Codex rotated; a stale saved copy never replaces it.
+        #expect(try Data(contentsOf: home.appending(path: "auth.json")) == rotated)
+    }
 
-        let usage = try await box.accounts.usage(Fake.info("bob"))
-        #expect(usage.plan == "pro")
-
-        let requests = box.http.requests
-        #expect(requests.count == 2)
-        let refresh = requests[0]
-        #expect(refresh.httpMethod == "POST")
-        #expect(refresh.value(forHTTPHeaderField: "Content-Type") == "application/json")
-        let body = try #require(refresh.httpBody.flatMap(JSON.object))
-        #expect(body["grant_type"] as? String == "refresh_token")
-        #expect(body["client_id"] as? String == "app_EMoamEEZ73f0CkXaXp7hrann")
-        #expect(body["refresh_token"] as? String == "rt.1.bob")
-
-        let stored = try #require(try box.vault("bob"))
-        #expect(Fake.tokens(stored)["refresh_token"] as? String == "rt.new.bob")
-        #expect(JSON.object(stored)?["unknown_future_field"] != nil)
-        #expect(JSON.object(stored)?["last_refresh"] as? String != "2026-10-19T18:56:01.123456Z")
-        let get = requests[1]
-        #expect(get.value(forHTTPHeaderField: "Authorization") == "Bearer \(Fake.tokens(stored)["access_token"] as! String)")
-        #expect(get.value(forHTTPHeaderField: "ChatGPT-Account-Id") == "acct-bob")
-        #expect(get.value(forHTTPHeaderField: "User-Agent") == "codex_cli_rs/0.163.0")
-        #expect(get.value(forHTTPHeaderField: "Accept") == "application/json")
+    @Test func aSavedLoginGetsItsClosedProfileFirst() async throws {
+        let box = try Sandbox()
+        try box.setLive(Fake.auth("ana"))
+        let parked = Fake.auth("bob")
+        try box.park(parked, as: "bob")
+        let home = box.accounts.profileHome(Fake.info("bob"))
+        box.app.limits[home.path] = .success(Self.pro("bob"))
+        _ = try await box.accounts.usage(Fake.info("bob"))
+        let file = home.appending(path: "auth.json")
+        #expect(try Data(contentsOf: file) == parked)
+        #expect((try FileManager.default.attributesOfItem(atPath: file.path))[.posixPermissions] as? Int == 0o600)
+        #expect((try FileManager.default.attributesOfItem(atPath: home.path))[.posixPermissions] as? Int == 0o700)
         #expect(try box.live() == Fake.auth("ana"))
+        #expect(box.secrets.writes == 0)
     }
 
-    @Test func neverRefreshesTheLiveLogin() async throws {
-        let box = try Sandbox()
-        let live = Fake.auth("ana", accessExpires: Date().addingTimeInterval(120))
-        try box.setLive(live)
-        box.http.on(Self.usageURL, .init(json: Self.pro))
-        _ = try await box.accounts.usage(Fake.info("ana"))
-        #expect(box.http.requests.map { $0.url?.absoluteString } == [Self.usageURL])
-        let token = Fake.tokens(live)["access_token"] as! String
-        #expect(box.http.requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer \(token)")
-
-        let rejected = try Sandbox()
-        try rejected.setLive(live)
-        try rejected.park(Fake.auth("ana"), as: "ana")
-        rejected.http.on(Self.usageURL, .init(status: 401, json: "{}"))
-        rejected.http.on(Self.tokenURL, .init(json: refreshAnswer("ana")))
-        await #expect(throws: UsageError.needsSignIn) { try await rejected.accounts.usage(Fake.info("ana")) }
-        #expect(rejected.http.requests.count == 1)
-        #expect(try rejected.live() == live)
-        #expect(try rejected.vault("ana") == Fake.auth("ana"))
-    }
-
-    @Test func expiredLiveTokenAsksToOpenCodex() async throws {
-        let box = try Sandbox()
-        try box.setLive(Fake.auth("ana", accessExpires: Date().addingTimeInterval(-60)))
-        await #expect(throws: UsageError.unexpected("Open Codex to renew its sign-in")) {
-            try await box.accounts.usage(Fake.info("ana"))
-        }
-        #expect(box.http.requests.isEmpty)
-    }
-
-    @Test func parked401RefreshesOnceAndRetries() async throws {
+    @Test func readOnlyNeverSeedsAProfile() async throws {
         let box = try Sandbox()
         try box.park(Fake.auth("bob"), as: "bob")
-        box.http.on(Self.usageURL, .init(status: 401, json: #"{"error":{"code":"token_expired"}}"#), .init(json: Self.pro))
-        box.http.on(Self.tokenURL, .init(json: refreshAnswer("bob")))
-        _ = try await box.accounts.usage(Fake.info("bob"))
-        #expect(box.http.requests.map { $0.httpMethod ?? "" } == ["GET", "POST", "GET"])
-        #expect(Fake.tokens(try #require(try box.vault("bob")))["refresh_token"] as? String == "rt.new.bob")
-    }
-
-    @Test(arguments: [
-        (400, #"{"error":"invalid_grant"}"#),
-        (401, #"{}"#),
-        (400, #"{"error":{"code":"refresh_token_reused","message":"used"}}"#),
-        (403, #"{"code":"refresh_token_invalidated"}"#),
-    ])
-    func permanentRefreshFailuresNeedSignIn(status: Int, body: String) async throws {
-        let box = try Sandbox()
-        let parked = Fake.auth("bob", accessExpires: Date().addingTimeInterval(60))
-        try box.park(parked, as: "bob")
-        box.http.on(Self.tokenURL, .init(status: status, json: body))
-        await #expect(throws: UsageError.needsSignIn) { try await box.accounts.usage(Fake.info("bob")) }
-        #expect(try box.vault("bob") == parked)
-    }
-
-    @Test func transientRefreshFailureKeepsTheVault() async throws {
-        let box = try Sandbox()
-        let parked = Fake.auth("bob", accessExpires: Date().addingTimeInterval(60))
-        try box.park(parked, as: "bob")
-        box.http.on(Self.tokenURL, .init(status: 502, json: "<html>"))
-        await #expect(throws: UsageError.unexpected("Token refresh failed (HTTP 502)")) {
-            try await box.accounts.usage(Fake.info("bob"))
-        }
-        #expect(try box.vault("bob") == parked)
-    }
-
-    @Test func readOnlyNeverRefreshesAParkedLogin() async throws {
-        let expiring = try Sandbox()
-        let parked = Fake.auth("bob", accessExpires: Date().addingTimeInterval(120))
-        try expiring.park(parked, as: "bob")
-        expiring.http.on(Self.tokenURL, .init(json: refreshAnswer("bob")))
-        expiring.http.on(Self.usageURL, .init(json: Self.pro))
         await #expect(throws: UsageError.unexpected("Not refreshed")) {
-            try await expiring.accounts.usage(Fake.info("bob"), refresh: false)
+            try await box.accounts.usage(Fake.info("bob"), refresh: false)
         }
-        #expect(expiring.http.requests.isEmpty)
-        #expect(try expiring.vault("bob") == parked)
-        #expect(expiring.secrets.writes == 0)
+        #expect(box.app.limitsAsked.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: box.accounts.profileHome(Fake.info("bob")).path))
+    }
 
-        let rejected = try Sandbox()
-        try rejected.park(Fake.auth("bob"), as: "bob")
-        rejected.http.on(Self.usageURL, .init(status: 401, json: "{}"), .init(json: Self.pro))
-        rejected.http.on(Self.tokenURL, .init(json: refreshAnswer("bob")))
-        await #expect(throws: UsageError.unexpected("Not refreshed")) {
-            try await rejected.accounts.usage(Fake.info("bob"), refresh: false)
+    @Test func aSignedOutHomeNeedsSignIn() async throws {
+        let box = try Sandbox()
+        try box.setLive(Fake.auth("ana"))
+        box.app.limits["default"] = .failure(.needsSignIn)
+        await #expect(throws: UsageError.needsSignIn) { try await box.accounts.usage(Fake.info("ana")) }
+    }
+
+    @Test func anAnswerForAnotherAccountIsRejected() async throws {
+        let box = try Sandbox()
+        try box.setLive(Fake.auth("ana"))
+        box.app.limits["default"] = .success(Self.pro("bob"))
+        await #expect(throws: UsageError.unexpected("The Codex account changed. Refresh limits.")) {
+            try await box.accounts.usage(Fake.info("ana"))
         }
-        #expect(rejected.http.requests.map { $0.httpMethod ?? "" } == ["GET"])
-        #expect(try rejected.vault("bob") == Fake.auth("bob"))
-        #expect(rejected.secrets.writes == 0)
+
+        // Codex signs in as someone else while it answers.
+        let swapped = try Sandbox()
+        try swapped.setLive(Fake.auth("ana"))
+        swapped.app.limits["default"] = .success(Self.pro("ana"))
+        let file = swapped.paths.codexAuthFile
+        swapped.app.onLimits = { try? Fake.auth("bob").write(to: file) }
+        await #expect(throws: UsageError.unexpected("The Codex account changed. Refresh limits.")) {
+            try await swapped.accounts.usage(Fake.info("ana"))
+        }
     }
 
     @Test func unknownAccountIsNotConnected() async throws {
         let box = try Sandbox()
         await #expect(throws: UsageError.notConnected) { try await box.accounts.usage(Fake.info("zed")) }
+        #expect(box.app.limitsAsked.isEmpty)
     }
 }
 
@@ -539,25 +557,26 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_792_000_000)
 
     @Test func proHasOnlyAWeeklyWindow() throws {
-        let s = try CodexUsage.parse(Data(UsageTests.pro.utf8), now: now)
+        let s = try CodexUsage.parse(UsageTests.pro("ana"), now: now)
         #expect(s.plan == "pro")
         #expect(s.windows == [UsageWindow(kind: .weekly, usedPercent: 88, resetsAt: Date(timeIntervalSince1970: 1_792_874_740))])
         #expect(s.credits == nil)
         #expect(s.resetsAvailable == 0)
-        #expect(s.source == "ChatGPT")
+        #expect(s.source == "Codex")
+        #expect(CodexUsage.accountId(of: UsageTests.pro("ana")) == "acct-ana")
     }
 
     @Test func plusHasFiveHourAndWeeklyByWindowLength() throws {
-        // Positions swapped on purpose: classification is by limit_window_seconds.
-        let json = #"{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":12.5,"limit_window_seconds":604800,"reset_at":1792500000},"secondary_window":{"used_percent":40,"limit_window_seconds":18000,"reset_after_seconds":3600}}}"#
+        // Positions swapped on purpose: classification is by windowDurationMins.
+        let json = #"{"rateLimits":{"limitId":"codex","planType":"plus","primary":{"usedPercent":12,"windowDurationMins":10080,"resetsAt":1792500000},"secondary":{"usedPercent":40,"windowDurationMins":300,"resetsAt":1792003600}}}"#
         let s = try CodexUsage.parse(Data(json.utf8), now: now)
         #expect(s.window(.fiveHour) == UsageWindow(kind: .fiveHour, usedPercent: 40, resetsAt: now.addingTimeInterval(3600)))
-        #expect(s.window(.weekly)?.usedPercent == 12.5)
+        #expect(s.window(.weekly)?.usedPercent == 12)
         #expect(s.resetsAvailable == nil)
     }
 
-    @Test func additionalLimitsBecomeLabeledWindows() throws {
-        let json = #"{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":5,"limit_window_seconds":604800,"reset_at":1792500000}},"additional_rate_limits":[{"limit_name":"GPT-5.3-Codex-Spark","metered_feature":"codex_bengalfox","rate_limit":{"primary_window":{"used_percent":30,"limit_window_seconds":18000,"reset_at":1792010000},"secondary_window":{"used_percent":70,"limit_window_seconds":604800,"reset_at":1792500000}}},{"limit_name":"","metered_feature":"codex_other","rate_limit":null}]}"#
+    @Test func otherBucketsBecomeLabeledWindows() throws {
+        let json = #"{"rateLimits":{"limitId":"codex","planType":"pro","primary":{"usedPercent":5,"windowDurationMins":10080,"resetsAt":1792500000}},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":5,"windowDurationMins":10080,"resetsAt":1792500000}},"codex_bengalfox":{"limitId":"codex_bengalfox","limitName":"GPT-5.3-Codex-Spark","primary":{"usedPercent":30,"windowDurationMins":300,"resetsAt":1792010000},"secondary":{"usedPercent":70,"windowDurationMins":10080,"resetsAt":1792500000}},"codex_other":{"limitId":"codex_other","limitName":null,"primary":null,"secondary":null}}}"#
         let s = try CodexUsage.parse(Data(json.utf8), now: now)
         #expect(s.windows.map(\.kind) == [.weekly, .fiveHour, .weekly])
         #expect(s.windows.map(\.label) == [nil, "GPT-5.3-Codex-Spark", "GPT-5.3-Codex-Spark"])
@@ -565,14 +584,14 @@ import Testing
     }
 
     @Test func creditsAndBankedResets() throws {
-        let json = #"{"plan_type":"plus","rate_limit":null,"credits":{"has_credits":true,"unlimited":false,"balance":"12.5"},"rate_limit_reset_credits":{"available_count":2,"applicable_available_count":1}}"#
+        let json = #"{"rateLimits":{"limitId":"codex","planType":"plus","primary":null,"secondary":null,"credits":{"hasCredits":true,"unlimited":false,"balance":"12.5"}},"rateLimitResetCredits":{"availableCount":2,"credits":null}}"#
         let s = try CodexUsage.parse(Data(json.utf8), now: now)
         #expect(s.credits == Credits(amount: 12.5, currency: "credits", label: "balance"))
         #expect(s.resetsAvailable == 2)
     }
 
     @Test func enterpriseSpendControlIsMonthly() throws {
-        let json = #"{"plan_type":"enterprise_cbp_usage_based","rate_limit":null,"spend_control":{"reached":false,"individual_limit":{"limit":"25000","used":"8000","remaining":"17000","used_percent":32,"remaining_percent":68,"reset_after_seconds":3600,"reset_at":1794000000}}}"#
+        let json = #"{"rateLimits":{"limitId":"codex","planType":"enterprise_cbp_usage_based","primary":null,"secondary":null,"individualLimit":{"limit":"25000","used":"8000","remainingPercent":68,"resetsAt":1794000000},"spendControlReached":false}}"#
         let s = try CodexUsage.parse(Data(json.utf8), now: now)
         #expect(s.plan == "enterprise_cbp_usage_based")
         #expect(s.windows == [UsageWindow(kind: .monthly, usedPercent: 32, resetsAt: Date(timeIntervalSince1970: 1_794_000_000))])

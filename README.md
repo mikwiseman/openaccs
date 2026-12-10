@@ -4,7 +4,7 @@
 [![macOS 26 or later](https://img.shields.io/badge/macOS-26%2B-111)](#requirements)
 [![MIT license](https://img.shields.io/badge/license-MIT-111)](LICENSE)
 
-OpenAccs is a free, open-source macOS menu bar app and command-line tool that switches between several Claude and Codex (ChatGPT) accounts, shares one Claude Code history across your Claude accounts, and shows how much is left of the usage limits of Claude, Claude Code, Codex, Grok, Kimi Code and the Z.ai GLM Coding Plan.
+OpenAccs is a free, open-source macOS menu bar app and command-line tool that switches between several Claude and Codex (ChatGPT) accounts, shares one Claude Code history across your Claude accounts, and shows how much usage is left on Claude, Claude Code, Codex, Google Antigravity, Grok, Kimi Code and the Z.ai GLM Coding Plan.
 
 Each Claude account runs as its own Claude desktop profile. Every profile uses the same `~/.claude` folder, so your Claude Code settings, skills and sessions are the same on every account. Codex accounts also open in independent desktop profiles. Clicking an open account brings its existing window forward.
 
@@ -27,12 +27,13 @@ The Claude desktop app shows one account at a time. OpenAccs gives each Claude a
 
 Every profile that OpenAccs opens uses the same `~/.claude` folder. Claude Code keeps its settings, skills, `CLAUDE.md`, MCP servers, memory and session transcripts there, so all your Claude accounts work with one setup and one history.
 
-The Code tab in the Claude app lists only the sessions of the account that is signed in. OpenAccs adds each session to the Code tab of your other profiles, so you can start a task on one account and continue it on another when the first account reaches its limit.
+The Code tab in the Claude app lists only the sessions of the account that is signed in. OpenAccs adds each session to the Code tab of your other profiles, so a task you started on one of your accounts, such as your personal one, can continue on another, such as your work one.
 
 - Archived sessions, the permission mode, the effort, Ultracode and the model of each session are the same everywhere. The last change wins, in whichever window you make it.
 - Each window keeps its own pinned chats. To pin the same chats everywhere, turn on Settings → General → Sync pinned chats. Turning it on keeps every pin from every window.
 - The Claude app's own settings are the same in every window too: its preferences, the permission mode of each folder, how new sessions start (model, effort and fast mode) and the chat MCP servers. Change one in any window and the others take it. The first time, every window takes the default window's settings and keeps the folder modes of all of them. A new window starts with them.
-- The sidebar's layout (group by, sort, show) is the one setting OpenAccs leaves alone: Claude keeps it per account on its own servers and puts it back at every launch. Set it once in each account; every window of that account then has it.
+- How the sidebar groups and sorts sessions belongs to each account. Claude syncs it through its own servers, and OpenAccs leaves it alone.
+- A native `permissions.defaultMode` of `bypassPermissions` also enables the desktop's bypass toggle for each authorized account. New profiles receive the global toggle before launch; account-specific changes wait until the profile is closed. Model, effort and speed are unchanged by these defaults.
 - Every account you have signed in to in a window gets the same list, so signing in to another account inside one window shows the same sessions too.
 - A profile that is closed shows everything the next time it opens.
 - Clicking a running profile only shows its window. Shared session changes load at its next restart; **… → Restart Claude…** is always explicit.
@@ -45,7 +46,7 @@ Each account opens its own Codex process. Clicking it again shows the existing w
 
 Additional profiles live under `~/.openaccs/codex/`, with separate sign-ins and browser data. Instructions, skills and configuration link to the shared setup. Local chats use Codex’s shared database directory and shared transcript folders, with native writer locks. New profiles import the existing project sidebar. Codex currently keeps later sidebar changes in each desktop process; OpenAccs does not overwrite a running window’s preferences.
 
-### One setup for Claude and Codex
+### One setup for Claude, Codex and Antigravity
 
 Settings → Setup shows instructions, skills and tools, with one **Review setup…** action. **Details…** holds conflicts, permissions, import and history:
 
@@ -54,7 +55,11 @@ Settings → Setup shows instructions, skills and tools, with one **Review setup
 - **MCP servers.** The same servers in Claude Code and Codex, translated between their formats field by field. Keys stay as `${VAR}` references; a key written into a file is never copied.
 - **Defaults.** Recommended settings for both: autonomy, keeping chats, hiding `.env` and logins from agents.
 
-Nothing changes until you review the plan and apply it. Each change goes to History with Undo, and old files go to Backups first. Logins, connectors and account skills are never copied. If ChatGPT's own Import copies Claude into Codex, the Setup tab offers to turn it off and to remove what it copied.
+If Claude Code keeps asking you to reconnect a service such as Stripe, choose **Settings → Setup → Connect Claude → stripe**. OpenAccs checks the shared user server, runs Claude Code’s browser sign-in with a local callback when needed, then checks the connection again. Reopen any chat that still shows the old prompt. Claude Code stores the credentials.
+
+When Antigravity is installed, Setup also shares global instructions, personal skill folders, skills from enabled plugins, and compatible user-scope MCP servers. Existing Google rules and server settings take precedence. Account-only tools stay in their original app. OAuth servers can request a Google-client sign-in under **Customizations → Installed → MCP Servers**. Servers with header helpers or environment-based authentication read their original settings at launch through OpenAccs and use Node.js with `mcp-remote@0.15.1`. Review Setup again after changing servers or plugin versions. [Antigravity customization discovery](https://antigravity.google/docs/customization-discovery/) · [MCP configuration](https://antigravity.google/docs/mcp)
+
+Nothing changes until you review the plan and apply it. Each change goes to History with Undo, and old files go to Backups first. Logins, connectors and account skills are never copied. If ChatGPT's own Import copies Claude into Codex, the Setup tab offers to turn it off and to remove what it copied. That includes the Codex chats it makes from Claude Code sessions: they move to Archived chats in Codex, so Claude sessions stay in Claude and Codex chats in Codex. A chat you continued in Codex, or brought back after OpenAccs archived it, stays.
 
 The Instructions window edits your file, shows instruction files that people publish (with their licenses), adopts the rules you pick into your file through your own Claude Code, and has a six-question wizard for a short file of your own.
 
@@ -62,14 +67,15 @@ From the terminal: `openaccs setup`, `openaccs setup apply [--dry-run]`, `openac
 
 For a Linux server, preview with `openaccs vps user@host --dry-run`, then run `openaccs vps user@host` to install the tools and copy the portable setup. Use a non-root SSH user. Each tool signs in on the server itself; Mac logins and literal keys stay on the Mac. Codex device-code login must be enabled for that account.
 
-### See usage limits for Claude, Codex, Grok, Kimi and Z.ai
+### See usage limits
 
 Each account row shows how much is left of each limit and when it resets. A full bar means the limit is untouched, and it empties as you use it. A bar turns orange when 20% or less is left. An empty limit shows "Empty" in red and when it comes back. A small star (✦) marks the account with the most left for each product, or, when all of them are empty, the one that comes back first. The menu bar icon has two rings for what's left of the 5-hour and weekly limits of the Claude account you used last.
 
 | Provider | What OpenAccs shows | How you connect it |
 | --- | --- | --- |
-| Claude | Fresh 5-hour and weekly limits, with reset times. | Uses the existing sign-in of that exact Claude desktop profile. Refresh may ask macOS for access to **Claude Safe Storage** once. No separate Claude Code login. |
-| Codex | What's left of the 5-hour and weekly limits with reset times, a monthly limit for credit-based workspaces, your credit balance and banked limit resets. | Your Codex sign-in. OpenAccs reads the same numbers the Codex app shows, from ChatGPT's usage endpoint. |
+| Claude | Fresh 5-hour and weekly limits, with reset times. | **Connect CLI…** in the account's menu, then sign Claude Code in to that membership yourself. OpenAccs asks that Claude Code for the limits. Without it, a row shows the last numbers the Claude app saved on this Mac. |
+| Codex | What's left of the 5-hour and weekly limits with reset times, a monthly limit for credit-based workspaces, your credit balance and banked limit resets. | Your Codex sign-in. OpenAccs asks Codex itself (`codex app-server`) for the numbers the Codex app shows. |
+| Google Antigravity | Your plan, the shared Gemini 5-hour and weekly limits used by Gemini 4 Neon, and any partner-model limits Google reports. | Sign in to the Antigravity desktop app and keep it running for live updates. |
 | Grok | What's left of the weekly limit, reset time and plan. | The Grok Bot app's local cache, with no sign-in and no network. Or the official Grok CLI for SuperGrok and Grok Build, which is experimental. |
 | Kimi Code | What's left of the 5-hour, weekly and monthly limits with reset times, your plan and the extra usage wallet. | A Kimi Code API key. |
 | Z.ai GLM Coding Plan | What's left of the 5-hour and weekly limits with reset times, and your plan. | A Z.ai API key, or a BigModel key in China. |
@@ -78,10 +84,12 @@ OpenAccs reads local files every minute and asks providers and CLIs every 5 to 1
 
 ## Privacy and safety
 
-- **Claude.** OpenAccs reads the selected desktop profile's session cookie and decrypts it using **Claude Safe Storage** in the macOS Keychain. It uses that cookie only in memory, only for requests to `claude.ai`, and verifies the account before requesting its organization's limits. No browser profiles are searched, no cookies are copied or stored, and background refresh never opens a Keychain prompt. Cached percentages remain dated when refresh fails.
-- **Codex.** Saved sign-ins live in the macOS Keychain. A running profile owns its private `auth.json` with owner-only permissions, as Codex normally does. OpenAccs never rotates a profile's refresh token behind its back. Removing a row preserves its profile and history.
+- **Claude.** OpenAccs never reads, stores or sends a Claude sign-in: no cookies, no session tokens, no Keychain items of the Claude app, and no requests to `claude.ai`. Limits come from the unmodified `claude` command, which you sign in yourself and which talks to Anthropic itself. Memberships are found from the folders the Claude app keeps on this Mac. Cached percentages remain dated when refresh fails.
+- **Codex.** Saved sign-ins live in the macOS Keychain. A running profile owns its private `auth.json` with owner-only permissions, as Codex normally does. OpenAccs never sends a Codex sign-in anywhere and never renews one: limits come from Codex itself, which signs its own requests under its own name. Removing a row preserves its profile and history.
 - **API keys.** Kimi and Z.ai keys stay in the macOS Keychain and go only to their provider.
-- **Network.** OpenAccs has no analytics and no telemetry. Once a day it checks for updates at `mikwiseman.github.io` (a feed signed with the OpenAccs key; turn this off in Settings), and every update asks before it installs. While the Instructions window is open, it loads the gallery from `mikwiseman.github.io` and the files in it from `raw.githubusercontent.com`. Otherwise it talks only to `claude.ai` for Claude, `chatgpt.com` and `auth.openai.com` for Codex, `api.kimi.com` or `api.kimi.ai` for Kimi, and `api.z.ai` or `open.bigmodel.cn` for Z.ai. The Claude and Grok CLIs talk to their own servers themselves.
+- **Antigravity.** OpenAccs saves the Google account email and reads its limits through Antigravity on this Mac. Google credentials stay with Antigravity.
+- **Network.** OpenAccs has no analytics and no telemetry. Once a day it checks for updates at `mikwiseman.github.io` (a feed signed with the OpenAccs key; turn this off in Settings), and every update asks before it installs. While the Instructions window is open, it loads the gallery from `mikwiseman.github.io` and the files in it from `raw.githubusercontent.com`. Otherwise it talks only to `api.kimi.com` or `api.kimi.ai` for Kimi, and `api.z.ai` or `open.bigmodel.cn` for Z.ai, with the API key you gave it. The Claude, Codex and Grok CLIs talk to their own servers themselves.
+- **Your own accounts.** OpenAccs is for accounts that are yours, such as a personal and a work one. Anthropic, OpenAI, Google and xAI do not allow sharing an account or using several accounts to get around a plan's limits, and OpenAccs is not a way around those rules.
 - **Command line.** The `openaccs` command talks to the app over a socket in `~/Library/Application Support/OpenAccs/`, which only your user account can open. Keys you add from the terminal are read from stdin and never written to logs.
 - **Your files.** Every write is atomic, so a crash never leaves a half-written file. OpenAccs never edits a file that a running app is using. Before it replaces or removes anything, it copies the old version to `~/Library/Application Support/OpenAccs/Backups/`.
 - **Sign-outs.** OpenAccs never signs out of anything. Removing an account removes it from OpenAccs only, and the Claude profile and its history stay on disk. Signing out of Codex would revoke that sign-in everywhere, so OpenAccs never does it.
@@ -95,8 +103,9 @@ OpenAccs keeps its own data in `~/Library/Application Support/OpenAccs/`. The fi
 - macOS 26 (Tahoe) or later, on Apple silicon or Intel.
 - The Claude desktop app in `/Applications`, for Claude accounts.
 - The ChatGPT desktop app with Codex in `/Applications`, for Codex accounts.
-- Claude desktop signed in, for Claude limits. macOS may ask for access to Claude Safe Storage when you first refresh.
+- Claude Code (the `claude` command) signed in, for live Claude limits.
 - The Grok Bot app or the Grok CLI, if you want Grok limits.
+- The signed-in Google Antigravity desktop app, for Gemini limits.
 
 ### Download
 
@@ -112,7 +121,7 @@ It takes the newest release, checks that Apple notarized it and that it is signe
 2. Unzip it and move `OpenAccs.app` to your Applications folder.
 3. Open OpenAccs. Its icon appears in the menu bar, and it has no Dock icon.
 
-The app is signed with a Developer ID and notarized by Apple. On first launch, OpenAccs adds the Claude profile, the Codex sign-in and the Grok Bot account that it finds on your Mac. To start OpenAccs when you log in, turn on Launch at login in Settings (More menu → Settings…). OpenAccs updates itself from then on.
+The app is signed with a Developer ID and notarized by Apple. On first launch, OpenAccs adds the Claude, Codex, Antigravity and Grok Bot accounts it finds on your Mac. To start OpenAccs when you log in, turn on Launch at login in Settings (More menu → Settings…). OpenAccs updates itself from then on.
 
 ### Build from source
 
@@ -149,7 +158,7 @@ For maintainers, `scripts/release.sh` builds the app, signs it with a Developer 
 | Folder | What it holds |
 | --- | --- |
 | `OpenAccs/` | The menu bar app, its SwiftUI panel and the app model. |
-| `Packages/OpenAccsKit/` | `OpenAccsCore` (accounts, Keychain, atomic files, processes), `ClaudeKit` (profiles, session sharing, Claude limits), `CodexKit` (Codex switching and limits) and `LimitsKit` (Grok, Kimi and Z.ai). |
+| `Packages/OpenAccsKit/` | `OpenAccsCore` (accounts, Keychain, atomic files, processes), `ClaudeKit` (profiles, session sharing, Claude limits), `CodexKit` (Codex switching and limits) and `LimitsKit` (Antigravity, Grok, Kimi and Z.ai). |
 | `scripts/` | The test, release and icon scripts. |
 | [`DESIGN.md`](DESIGN.md) | The principles, the architecture and the facts about each app that the design rests on. |
 
@@ -157,9 +166,11 @@ For maintainers, `scripts/release.sh` builds the app, signs it with a Developer 
 
 ### Add a Claude account
 
-For Personal and Team memberships of the same login, choose **Use existing login** in Add Claude, or run `openaccs memberships --json`. OpenAccs reads the existing desktop session and adds each membership once, with its own account + organization identity and limits. No additional sign-in or desktop profile is created.
+For Personal and Team memberships of the same login, choose **Discover memberships** in the account’s menu or Add Claude. OpenAccs finds the memberships that window has used from the folders the Claude app keeps on this Mac, and adds each one once, with its own saved account + organization identity and limits. A membership appears after you have selected it in Claude once. No additional sign-in or desktop profile is created.
 
-Both rows share a window. **Select** means that window currently uses the other membership: choose the requested membership in Claude’s account menu. OpenAccs never reports an inactive membership as successfully selected. `openaccs memberships <account> --json` imports memberships from another saved profile.
+Both rows share a window. **Other membership** means that window currently uses another membership: choose the requested membership in Claude’s account menu. Quotas stay attached to their own membership. `openaccs memberships <account> --json` performs the same discovery from a saved profile; omit the account to use the main Claude profile.
+
+**Connect CLI…** prepares a native sign-in command for that membership’s separate CLI folder. Run it yourself, then verify the native account and organization. This sign-in is also where the row's live limits come from. Desktop sign-in does not authorize the CLI or a remote host. CLI execution checks exact identity and fresh limits; the browser’s preselected organization is not proof of the resulting login.
 
 1. Click Add at the bottom of the panel and choose Claude.
 2. Type a name, e.g. "Work", and click Open Claude. OpenAccs creates a new profile and opens a new Claude window for it.
@@ -179,7 +190,7 @@ Avoid Google sign-in while another Claude window is open, because the sign-in li
 
 ### Refresh Claude limits
 
-Use the refresh button. OpenAccs uses the sign-in already in Claude; macOS may ask you to allow **Claude Safe Storage** access. Limits refresh every five minutes. If the request fails, the previous measurement keeps its original timestamp and the row explains the failure.
+Use the refresh button. OpenAccs asks the Claude Code you connected to that membership. Limits refresh every five minutes. A row without a connected Claude Code says **Connect CLI for live limits** and shows the last numbers the Claude app saved. If the request fails, the previous measurement keeps its original timestamp and the row explains the failure.
 
 
 ### Add a Kimi Code or Z.ai key
@@ -189,6 +200,12 @@ Use the refresh button. OpenAccs uses the sign-in already in Claude; macOS may a
 3. Click Add. OpenAccs checks the key with the provider before it saves it.
 
 You can create a Kimi Code key in the [Kimi Code console](https://www.kimi.ai/code/console) and a Z.ai key on the [Z.ai API keys page](https://z.ai/manage-apikey/apikey-list). In China, use [kimi.com/code/console](https://www.kimi.com/code/console) for Kimi and [open.bigmodel.cn](https://open.bigmodel.cn) for Z.ai.
+
+### Add Google Antigravity
+
+Open Antigravity and sign in with Google. In OpenAccs, choose **Add account → Antigravity → Add signed-in account**, or run `openaccs add antigravity`. Repeat after switching Google accounts to track another login. Each row refreshes while its account is signed in to the desktop app.
+
+`openaccs status antigravity` shows the groups and reset times. `openaccs best antigravity` compares the shared Gemini limits. In JSON, the main windows represent Gemini and partner windows carry a group label. [Google Antigravity plans](https://antigravity.google/docs/plans)
 
 ### Add Grok
 
@@ -211,13 +228,13 @@ openaccs status --json      # the same data for scripts
 | --- | --- |
 | `openaccs [status] [provider] [--json]` | What's left on every account, and when it comes back. `limits` works too. |
 | `openaccs best <provider> [--json]` | The account with the most left. |
-| `openaccs use <account> [--json]` | Claude and Codex: show or open that profile. Others: open the usage page. JSON returns the selected account with its current PID and window IDs. `switch` and `open` work too. |
+| `openaccs use <account> [--json]` | Shows or opens a Claude or Codex profile, opens the Antigravity app, or opens the usage page for other providers. JSON includes available process and window IDs. `switch` and `open` work too. |
 | `openaccs use --best <provider> [--json]` | The same, for the account with the most left. |
 | `openaccs launch <account>… [--json]` or `openaccs launch --all [--json]` | Open selected or all saved Claude and Codex profiles. Running profiles are skipped, even with pending changes. Quote names containing spaces. |
 | `openaccs restart <account>` | Restart a Claude profile so it loads new sessions. |
 | `openaccs refresh [--json]` | Ask every provider now, then show the status. |
 | `openaccs connect <account>` | Legacy alias for refreshing Claude limits. |
-| `openaccs add claude <name>` | Add a Claude profile. Also `add codex`, `add grok`, `add grok-bot`, and `add kimi` or `add zai` with a key (`-` or no key reads it from stdin, out of your shell history; `--china` for China accounts). |
+| `openaccs add claude <name>` | Add a Claude profile. Also `add codex`, `add antigravity`, `add grok`, `add grok-bot`, and `add kimi` or `add zai` with a key (`-` or no key reads it from stdin, out of your shell history; `--china` for China accounts). |
 | `openaccs rename <account> <new name>` and `openaccs remove <account> [--yes]` | Rename or remove an account. |
 
 An `<account>` is a name or a unique part of it, `provider:name`, or the number that `status` shows. If OpenAccs isn't running, the command starts it in the background. The exit code is 0 on success, 1 on an error, 2 on a usage mistake and 3 when OpenAccs can't be reached. You can also run the command as `/Applications/OpenAccs.app/Contents/MacOS/OpenAccs cli <command>`.
@@ -225,6 +242,8 @@ An `<account>` is a name or a unique part of it, `provider:name`, or the number 
 `launch --json` returns a `results` array with each profile's `id`, `label`, `status` (`opened`, `already_open` or `failed`), and `pid` or `error`. Repeated or concurrent commands keep one process per profile. The whole selection is checked before launch; one launch failure doesn't stop the remaining profiles.
 
 ### Manage accounts
+
+Click **Arrange** in the panel to drag whole sections or move accounts within a section. You can also select a row and press **⌥↑** or **⌥↓**. OpenAccs remembers the order, and the CLI uses the same row numbers.
 
 Open an account's **…** menu to rename it, change its color or remove it. Removal asks you to confirm the named account. Removing Claude leaves its profile and shared history on disk. Its menu also offers Show Data Folder and Restart Claude.
 
@@ -242,11 +261,11 @@ Click the other account in OpenAccs. Each account stays signed in to its own pro
 
 ### Can I continue a Claude Code session on another Claude account?
 
-Yes. Every profile shares `~/.claude`, and OpenAccs adds your sessions to the Code tab of every account. When one account reaches its 5-hour or weekly limit, open the same session in another account and continue there. Close the session in the first window before you continue, because two windows writing to one session split the conversation.
+Yes. Every profile shares `~/.claude`, and OpenAccs adds your sessions to the Code tab of every account. Open the same session in another of your accounts and continue there. Close the session in the first window before you continue, because two windows writing to one session split the conversation. Use this to move work between accounts that are yours for different purposes, not to get around a plan's limits: the providers' terms do not allow that.
 
 ### Does OpenAccs change the account of `claude` in my terminal?
 
-No. OpenAccs switches the Claude desktop app only, and the `claude` command keeps its own sign-in. Both use `~/.claude`, so your settings, skills, `CLAUDE.md` and MCP servers are the same everywhere.
+The ordinary `claude` command keeps its own sign-in. The [OpenAccs agent plugin](plugins/openaccs/README.md) adds `openaccs-agent`: choose an exact authenticated CLI account, check its limits, run a bounded task and read its result. Claude and Codex can both call it. Each CLI profile keeps its own native sign-in; selecting a desktop window does not select CLI authentication.
 
 ### How do I switch accounts in Codex or the ChatGPT app?
 
@@ -258,7 +277,7 @@ Local chat history stays in `~/.codex` and is shared by the account windows. Exi
 
 ### How do I see when my Claude 5-hour limit resets?
 
-Refresh reads current limits using that Claude window's existing sign-in. A failed refresh keeps the previous reading and its age.
+Choose **Connect CLI…** in the account's menu and sign Claude Code in to that membership. Refresh then asks Claude Code for the current limits and reset times. A failed refresh keeps the previous reading and its age.
 
 ### How do I check my Claude and Codex limits from the terminal?
 
@@ -282,7 +301,7 @@ Yes. If the Grok Bot app is signed in on your Mac, OpenAccs reads its weekly usa
 
 ### Does OpenAccs see my passwords or tokens?
 
-OpenAccs uses the Claude desktop session in memory and keeps saved Codex sign-ins and API keys in the macOS Keychain. Each credential goes only to its own provider; each Codex profile owns its private native auth file.
+It never sees a password. It never reads a Claude sign-in at all. It keeps saved Codex sign-ins and API keys in the macOS Keychain: a Codex sign-in is only ever handed back to Codex on this Mac, and an API key goes only to its own provider.
 
 ### Does OpenAccs send my data anywhere?
 
@@ -320,7 +339,7 @@ Yes. OpenAccs is free and open source under the MIT license.
 
 ## Not affiliated
 
-OpenAccs is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, xAI, Moonshot AI or Zhipu AI (Z.ai). Claude, Claude Code, Codex, ChatGPT, Grok, Kimi, GLM and Z.ai are trademarks of their owners.
+OpenAccs is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, xAI, Moonshot AI or Zhipu AI (Z.ai). Claude, Claude Code, Codex, ChatGPT, Gemini, Antigravity, Grok, Kimi, GLM and Z.ai are trademarks of their owners.
 
 ## Credits
 

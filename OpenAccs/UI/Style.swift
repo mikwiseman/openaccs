@@ -26,24 +26,29 @@ enum AccountColor {
     }
 }
 
-/// Usage as people choose accounts: by what's left, never by what's used.
-enum UsageText {
-    static func window(_ w: UsageWindow) -> String {
-        switch w.kind {
+extension UsageWindow {
+    var meterTitle: String {
+        let duration = switch kind {
         case .fiveHour: "5h"
         case .weekly: "7d"
         case .monthly: "mo"
-        case .other: w.label ?? "·"
+        case .other: ""
         }
+        guard !duration.isEmpty else { return label ?? "·" }
+        return label.map { "\($0) · \(duration)" } ?? duration
     }
+}
 
+/// Usage as people choose accounts: by what's left, never by what's used.
+enum UsageText {
     static func spokenWindow(_ w: UsageWindow) -> String {
-        switch w.kind {
+        let period = switch w.kind {
         case .fiveHour: "5-hour limit"
         case .weekly: "7-day limit"
         case .monthly: "monthly limit"
-        case .other: "\(w.label ?? "other") limit"
+        case .other: "limit"
         }
+        return w.label.map { "\($0) \(period)" } ?? period
     }
 
     /// Percent of the window still available, 0...100.
@@ -128,10 +133,22 @@ enum UsageText {
 
     static func resets(_ n: Int) -> String { n == 1 ? "1 reset left" : "\(n) resets left" }
 
-    /// Windows worth a meter: the main ones, shortest first.
-    static func meters(_ usage: UsageSnapshot?) -> [UsageWindow] {
+    /// Main windows, shortest first, followed by any Fable limits Claude reports.
+    static func meters(_ usage: UsageSnapshot?, for provider: Provider) -> [UsageWindow] {
+        guard let usage else { return [] }
         let order: [UsageWindow.Kind] = [.fiveHour, .weekly, .monthly]
-        return order.compactMap { usage?.window($0) }
+        let main = order.compactMap { usage.window($0) }
+        if provider == .antigravity {
+            return main.map { window in
+                var gemini = window
+                gemini.label = "Gemini"
+                return gemini
+            } + usage.windows.filter { $0.label != nil }
+        }
+        guard provider == .claude else { return main }
+        return main + usage.windows.filter {
+            $0.label?.range(of: #"\bfable\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
 }
 

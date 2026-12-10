@@ -108,6 +108,20 @@ final class FakeApp: CodexAppControl, @unchecked Sendable {
         loginHomeMode = (try? FileManager.default.attributesOfItem(atPath: codexHome.path))?[.posixPermissions] as? Int
         if let loginWrites { try loginWrites.write(to: codexHome.appending(path: "auth.json")) }
     }
+
+    /// What Codex answers for the sign-in in a home ("default" is `~/.codex`), and every home asked.
+    var limits: [String: Result<Data, UsageError>] = [:]
+    var onLimits: @Sendable () -> Void = {}
+    private(set) var limitsAsked: [String] = []
+    func rateLimits(home: URL?) async throws -> Data {
+        let key = home?.path ?? "default"
+        let answer = lock.withLock {
+            limitsAsked.append(key)
+            return limits[key]
+        }
+        onLimits()
+        return try (answer ?? .failure(.needsSignIn)).get()
+    }
 }
 
 /// Counts writes so tests can tell "stored because changed" from "left alone".
@@ -125,12 +139,11 @@ final class CountingStore: SecretStore, @unchecked Sendable {
     func delete(_ key: String) throws { try inner.delete(key) }
 }
 
-/// A throwaway home with a ~/.codex, an in-memory vault, stubbed HTTP and a fake app.
+/// A throwaway home with a ~/.codex, an in-memory vault and a fake app.
 struct Sandbox {
     let home = FileManager.default.temporaryDirectory.appending(path: "openaccs-codex-\(UUID().uuidString)")
     let paths: Paths
     let secrets = CountingStore()
-    let http = StubHTTPClient()
     let app: FakeApp
     let accounts: CodexAccounts
 
@@ -138,7 +151,7 @@ struct Sandbox {
         paths = Paths(home: home)
         try FileManager.default.createDirectory(at: paths.codexHome, withIntermediateDirectories: true)
         app = FakeApp(authFile: paths.codexAuthFile)
-        accounts = CodexAccounts(paths: paths, secrets: secrets, http: http, app: app)
+        accounts = CodexAccounts(paths: paths, secrets: secrets, app: app)
     }
 
     func setLive(_ data: Data) throws { try data.write(to: paths.codexAuthFile) }

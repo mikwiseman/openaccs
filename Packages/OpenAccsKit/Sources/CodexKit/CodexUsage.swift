@@ -1,65 +1,75 @@
 import Foundation
 import OpenAccsCore
 
-/// `GET https://chatgpt.com/backend-api/wham/usage`, the numbers the Codex app shows.
+/// Limits as Codex itself reports them: `account/rateLimits/read` on its own `codex app-server`.
+/// Codex signs the request and renews its sign-in; OpenAccs never sends a Codex token anywhere.
 enum CodexUsage {
-    static let url = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
-
-    static func request(accessToken: String, accountId: String) -> URLRequest {
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("codex_cli_rs/0.163.0", forHTTPHeaderField: "User-Agent")
-        return request
+    /// Starts `codex app-server` on stdio, asks once and lets it exit. Returns the answer's `result`.
+    static func read(executable: URL, environment: [String: String], directory: URL) async throws -> Data {
+        let server = try LineProcess(executable, ["app-server"], environment: environment, currentDirectory: directory)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        server.send(json: ["id": 0, "method": "initialize",
+                           "params": ["clientInfo": ["name": "openaccs", "title": "OpenAccs", "version": version]]])
+        server.send(json: ["method": "initialized"])
+        server.send(json: ["id": 1, "method": "account/rateLimits/read"])
+        let reply = await server.firstJSON(timeout: .seconds(30)) { JSON.double($0["id"]) == 1 }
+        // Let Codex exit on stdin EOF: it may be saving a renewed sign-in.
+        await server.finish(grace: .seconds(10))
+        guard let reply else { throw UsageError.unexpected("Codex did not answer") }
+        if let result = reply["result"] as? [String: Any] { return try JSONSerialization.data(withJSONObject: result) }
+        let message = text((reply["error"] as? [String: Any])?["message"]) ?? "no limits"
+        if message.contains("authentication required") { throw UsageError.needsSignIn }
+        throw UsageError.unexpected("Codex: " + message.prefix(200))
     }
 
-    /// Windows are classified by `limit_window_seconds`, never by primary/secondary position.
+    /// Maps `GetAccountRateLimitsResponse`. Windows are classified by `windowDurationMins`, never by
+    /// primary/secondary position.
     static func parse(_ data: Data, now: Date = Date()) throws -> UsageSnapshot {
-        guard let root = JSON.object(data) else { throw UsageError.unexpected("Unreadable ChatGPT usage") }
-        let rateLimit = root["rate_limit"] as? [String: Any]
-        var windows = self.windows(of: rateLimit, label: nil, now: now)
-        // Credit-metered workspaces have no rate limit, only a monthly spend limit.
-        if rateLimit == nil,
-           let limit = (root["spend_control"] as? [String: Any])?["individual_limit"] as? [String: Any],
-           let used = JSON.double(limit["used_percent"]) {
-            windows.append(UsageWindow(kind: .monthly, usedPercent: used, resetsAt: resetDate(limit, now: now)))
+        guard let root = JSON.object(data), let main = root["rateLimits"] as? [String: Any] else {
+            throw UsageError.unexpected("Unreadable Codex limits")
         }
-        for extra in root["additional_rate_limits"] as? [[String: Any]] ?? [] {
-            let label = text(extra["limit_name"]) ?? text(extra["metered_feature"]) ?? "Other"
-            windows += self.windows(of: extra["rate_limit"] as? [String: Any], label: label, now: now)
+        var windows = self.windows(of: main, label: nil)
+        // Credit-metered workspaces have no rate limit, only a monthly spend limit.
+        if windows.isEmpty, let limit = main["individualLimit"] as? [String: Any], let left = JSON.double(limit["remainingPercent"]) {
+            windows.append(UsageWindow(kind: .monthly, usedPercent: 100 - left, resetsAt: JSON.date(limit["resetsAt"])))
+        }
+        let buckets = root["rateLimitsByLimitId"] as? [String: Any] ?? [:]
+        for id in buckets.keys.sorted() where id != text(main["limitId"]) ?? "codex" {
+            guard let bucket = buckets[id] as? [String: Any] else { continue }
+            windows += self.windows(of: bucket, label: text(bucket["limitName"]) ?? id)
         }
 
         var credits: Credits?
-        if let c = root["credits"] as? [String: Any], c["has_credits"] as? Bool == true,
+        if let c = main["credits"] as? [String: Any], c["hasCredits"] as? Bool == true,
            let balance = JSON.double(c["balance"]), balance > 0 {
             credits = Credits(amount: balance, currency: "credits", label: "balance")
         }
-        let resets = JSON.double((root["rate_limit_reset_credits"] as? [String: Any])?["available_count"]).map { Int($0) }
+        let resets = JSON.double((root["rateLimitResetCredits"] as? [String: Any])?["availableCount"]).map { Int($0) }
         return UsageSnapshot(
-            plan: text(root["plan_type"]), windows: windows, credits: credits,
-            resetsAvailable: resets, asOf: now, source: "ChatGPT"
+            plan: text(main["planType"]), windows: windows, credits: credits,
+            resetsAvailable: resets, asOf: now, source: "Codex"
         )
     }
 
-    private static func windows(of rateLimit: [String: Any]?, label: String?, now: Date) -> [UsageWindow] {
-        ["primary_window", "secondary_window"].compactMap { key in
-            guard let w = rateLimit?[key] as? [String: Any], let used = JSON.double(w["used_percent"]) else { return nil }
-            let seconds = JSON.double(w["limit_window_seconds"]).map { Int($0) }
-            return UsageWindow(kind: kind(seconds: seconds), label: label, usedPercent: used, resetsAt: resetDate(w, now: now))
+    /// The workspace the answer is for, when Codex's backend names it.
+    static func accountId(of data: Data) -> String? {
+        text(JSON.object(data)?["accountId"])
+    }
+
+    private static func windows(of bucket: [String: Any], label: String?) -> [UsageWindow] {
+        ["primary", "secondary"].compactMap { key in
+            guard let w = bucket[key] as? [String: Any], let used = JSON.double(w["usedPercent"]) else { return nil }
+            let minutes = JSON.double(w["windowDurationMins"]).map { Int($0) }
+            return UsageWindow(kind: kind(minutes: minutes), label: label, usedPercent: used, resetsAt: JSON.date(w["resetsAt"]))
         }
     }
 
-    private static func kind(seconds: Int?) -> UsageWindow.Kind {
-        switch seconds {
-        case 18_000?: .fiveHour
-        case 604_800?: .weekly
-        case let s? where (28 * 86_400...31 * 86_400).contains(s): .monthly
+    private static func kind(minutes: Int?) -> UsageWindow.Kind {
+        switch minutes {
+        case 300?: .fiveHour
+        case 10_080?: .weekly
+        case let m? where (28 * 1440...31 * 1440).contains(m): .monthly
         default: .other
         }
-    }
-
-    private static func resetDate(_ window: [String: Any], now: Date) -> Date? {
-        JSON.date(window["reset_at"]) ?? JSON.double(window["reset_after_seconds"]).map { now.addingTimeInterval($0) }
     }
 }

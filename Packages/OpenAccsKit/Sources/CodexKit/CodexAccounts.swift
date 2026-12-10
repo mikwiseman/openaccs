@@ -2,27 +2,23 @@ import CryptoKit
 import Darwin
 import Foundation
 import OpenAccsCore
+import SetupKit
 
 /// Codex sign-ins. Each account has a Keychain vault slot and may own a desktop profile's auth.json.
-/// The original app and terminal keep ~/.codex/auth.json. Only parked vault copies are refreshed by
-/// OpenAccs; a native profile owns its token lifecycle. Opening another account never swaps logins.
+/// The original app and terminal keep ~/.codex/auth.json. Codex alone renews a sign-in: OpenAccs
+/// never refreshes a token and never sends one anywhere. Opening another account never swaps logins.
 public actor CodexAccounts {
     private let paths: Paths
     private let secrets: SecretStore
-    private let http: HTTPClient
     private let app: any CodexAppControl
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var signingIn = false
 
-    static let tokenURL = URL(string: "https://auth.openai.com/oauth/token")!
-    static let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
-
     /// `app` defaults to the real Codex app; tests pass a fake.
-    public init(paths: Paths, secrets: SecretStore, http: HTTPClient = URLSessionHTTPClient(), app: (any CodexAppControl)? = nil) {
+    public init(paths: Paths, secrets: SecretStore, app: (any CodexAppControl)? = nil) {
         self.paths = paths
         self.secrets = secrets
-        self.http = http
         self.app = app ?? CodexApp(paths: paths)
     }
 
@@ -66,29 +62,11 @@ public actor CodexAccounts {
             guard found?.isSameLogin(as: info) == true else { throw CodexError.verifyFailed(found: found?.email) }
             let data = try Data(contentsOf: file)
             if try secrets.read(info.vaultKey) != data { try secrets.write(data, for: info.vaultKey) }
-        } else {
-            guard app.processID(home: home) == nil else { throw CodexError.unsavedSignIn }
-            guard let data = try secrets.read(info.vaultKey), CodexAuthFile.identity(of: data)?.isSameLogin(as: info) == true else {
-                throw CodexError.noSavedSignIn
-            }
-            let sharedConfig = paths.codexHome.appending(path: "config.toml")
-            let config = try? String(contentsOf: sharedConfig, encoding: .utf8)
-            try preflight()
-            try fm.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try AtomicFile.write(data, to: file, permissions: 0o600)
-            // Share authored setup; credentials and browser data belong to this account.
-            for name in ["AGENTS.md", "skills"] {
-                let source = paths.codexHome.appending(path: name), destination = home.appending(path: name)
-                if fm.fileExists(atPath: source.path), !fm.fileExists(atPath: destination.path) {
-                    try fm.createSymbolicLink(at: destination, withDestinationURL: source)
-                }
-            }
-            if config != nil {
-                try fm.createSymbolicLink(at: home.appending(path: "config.toml"), withDestinationURL: sharedConfig)
-            } else {
-                try AtomicFile.write(Data("cli_auth_credentials_store = \"file\"\n".utf8), to: home.appending(path: "config.toml"), permissions: 0o600)
-            }
+        } else if app.processID(home: home) == nil {
+            // A running signed-out window owns its login flow. Seed only a closed profile.
+            try seedProfile(info)
         }
+        try prepareSetup(in: home)
         if app.processID(home: home) != nil { return try await app.open(home: home, activate: activate) }
         // Native SQLite state is shared through CODEX_SQLITE_HOME. Share its supporting files
         // and writer locks as directories, never symlink individual SQLite/WAL files.
@@ -101,6 +79,85 @@ public actor CodexAccounts {
         }
         try prepareProjectSidebar(in: home)
         return try await app.open(home: home, activate: activate)
+    }
+
+    /// Settings and locally installed plugin packages follow the primary profile. Hosted installs,
+    /// provider grants, sign-ins and plugin runtime state are owned by each native account.
+    private func prepareSetup(in home: URL) throws {
+        let source = paths.codexHome
+        let config = source.appending(path: "config.toml")
+        if !FileManager.default.fileExists(atPath: config.path) {
+            try AtomicFile.createExclusively(Data("cli_auth_credentials_store = \"file\"\n".utf8), at: config)
+        }
+        try preflight()
+        for name in ["config.toml", "AGENTS.md", "skills", "agents", "rules", "hooks.json", "keybindings.json"] {
+            try share(name, from: source, in: home)
+        }
+
+        // Codex loads bundled services only from inside its profile. Seed its catalogs
+        // and bundled cache once, then let the profile's updater own them.
+        let fm = FileManager.default
+        let bundledCache = "plugins/cache/openai-bundled"
+        for name in [".tmp/bundled-marketplaces", ".tmp/plugins", ".tmp/plugins.sha", bundledCache] {
+            let catalog = source.appending(path: name), destination = home.appending(path: name)
+            let sharedLink = name == bundledCache && (try? fm.destinationOfSymbolicLink(atPath: destination.path)) == catalog.path
+            guard fm.fileExists(atPath: catalog.path), sharedLink || !fm.fileExists(atPath: destination.path) else { continue }
+            let parent = destination.deletingLastPathComponent()
+            try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+            let staged = parent.appending(path: ".openaccs-catalog-\(UUID().uuidString)")
+            defer { try? fm.removeItem(at: staged) }
+            try fm.copyItem(at: catalog, to: staged)
+            if sharedLink {
+                // Swap the old OpenAccs link for the complete directory while live chats use it.
+                guard (try? fm.destinationOfSymbolicLink(atPath: destination.path)) == catalog.path else { continue }
+                guard renamex_np(staged.path, destination.path, UInt32(RENAME_SWAP)) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                continue
+            }
+            do { try fm.moveItem(at: staged, to: destination) }
+            catch let error as CocoaError where error.code == .fileWriteFileExists { continue }
+        }
+
+        let toml = TOMLFile(text: try String(contentsOf: config, encoding: .utf8))
+        var markets = Set((toml?.value("marketplaces", in: [])?.table ?? [:]).keys)
+        // The personal and legacy curated marketplaces are discovered from their manifests.
+        for manifest in [paths.home.appending(path: ".agents/plugins/marketplace.json"),
+                         source.appending(path: ".tmp/plugins/.agents/plugins/marketplace.json")] {
+            if let data = try? Data(contentsOf: manifest), let name = JSON.object(data)?["name"] as? String {
+                markets.insert(name)
+            }
+        }
+        markets.remove("openai-bundled")
+        for market in markets where !market.isEmpty && !market.hasPrefix(".") && !market.contains("/") {
+            try share("plugins/cache/\(market)", from: source, in: home)
+        }
+    }
+
+    /// Preserve previous profile settings outside the shared tree and restore them if linking fails.
+    private func share(_ name: String, from source: URL, in home: URL) throws {
+        let fm = FileManager.default
+        let canonical = source.appending(path: name), local = home.appending(path: name)
+        guard fm.fileExists(atPath: canonical.path) else { return }
+        if (try? fm.destinationOfSymbolicLink(atPath: local.path)) == canonical.path { return }
+        let parent = local.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staged = parent.appending(path: ".openaccs-link-\(UUID().uuidString)")
+        try fm.createSymbolicLink(at: staged, withDestinationURL: canonical)
+        defer { try? fm.removeItem(at: staged) }
+        let exists = fm.fileExists(atPath: local.path) || (try? fm.destinationOfSymbolicLink(atPath: local.path)) != nil
+        if exists {
+            let backup = home.deletingLastPathComponent().appending(path: "Setup Backups/\(UUID().uuidString)/\(name)")
+            try fm.createDirectory(at: backup.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.moveItem(at: local, to: backup)
+            do { try fm.moveItem(at: staged, to: local) }
+            catch {
+                try fm.moveItem(at: backup, to: local)
+                throw error
+            }
+        } else {
+            try fm.moveItem(at: staged, to: local)
+        }
     }
 
     /// The desktop still caches project folders outside SQLite. Seed a new sidebar once;
@@ -206,39 +263,47 @@ public actor CodexAccounts {
         return info
     }
 
-    /// Limits from wham/usage. The live login is read from `~/.codex/auth.json` and never refreshed;
-    /// a parked login is refreshed once when its access token is about to expire or is rejected.
-    /// `refresh: false` never rotates tokens: such a parked login fails with "Not refreshed" instead.
+    /// Limits from Codex itself: its own `codex app-server` answers for the sign-in in that home and
+    /// renews it when needed. A saved login without a profile gets its closed profile first.
+    /// `refresh: false` writes nothing: such a login fails with "Not refreshed" instead.
     public func usage(_ info: CodexAccountInfo, refresh: Bool = true) async throws -> UsageSnapshot {
-        if case .login(let liveInfo, let data) = live(), liveInfo.isSameLogin(as: info) {
-            guard let token = CodexAuthFile.accessToken(of: data) else { throw UsageError.needsSignIn }
-            if let exp = JWT.expiry(token), exp < Date() { throw UsageError.unexpected("Open Codex to renew its sign-in") }
-            let (status, body) = try await fetchUsage(data, info)
-            if status == 401 { throw UsageError.needsSignIn }
-            return try Self.snapshot(status, body)
+        var home: URL?
+        if liveIdentity()?.isSameLogin(as: info) != true {
+            let profile = profileHome(info)
+            if try profileLogin(info) == nil {
+                guard hasVaultCopy(info) else { throw UsageError.notConnected }
+                guard refresh else { throw UsageError.unexpected("Not refreshed") }
+                try await seedClosedProfile(info)
+            }
+            home = profile
         }
+        let answer = try await app.rateLimits(home: home)
+        // The sign-in can change while Codex answers.
+        guard identity(at: home ?? paths.codexHome)?.isSameLogin(as: info) == true,
+              CodexUsage.accountId(of: answer).map({ $0 == info.accountId }) ?? true else {
+            throw UsageError.unexpected("The Codex account changed. Refresh limits.")
+        }
+        return try CodexUsage.parse(answer)
+    }
 
-        if let data = try profileLogin(info) {
-            let (status, body) = try await fetchUsage(data, info)
-            if status == 401 { throw UsageError.unexpected("Open this Codex account to renew its sign-in") }
-            return try Self.snapshot(status, body)
+    /// Serialized with opens and switches. A running signed-out window owns its login flow.
+    private func seedClosedProfile(_ info: CodexAccountInfo) async throws {
+        await lock()
+        defer { unlock() }
+        guard try profileLogin(info) == nil else { return }
+        guard app.processID(home: profileHome(info)) == nil else { throw UsageError.needsSignIn }
+        try seedProfile(info)
+    }
+
+    /// Gives a profile without a login its saved one, in an owner-only folder.
+    private func seedProfile(_ info: CodexAccountInfo) throws {
+        guard let data = try secrets.read(info.vaultKey), CodexAuthFile.identity(of: data)?.isSameLogin(as: info) == true else {
+            throw CodexError.noSavedSignIn
         }
-        guard var data = try secrets.read(info.vaultKey) else { throw UsageError.notConnected }
-        let notRefreshed = UsageError.unexpected("Not refreshed")
-        var refreshed = false
-        if Self.expiresSoon(data) {
-            guard refresh else { throw notRefreshed }
-            data = try await refreshParked(info, from: data)
-            refreshed = true
-        }
-        var (status, body) = try await fetchUsage(data, info)
-        if status == 401, !refreshed {
-            guard refresh else { throw notRefreshed }
-            data = try await refreshParked(info, from: data)
-            (status, body) = try await fetchUsage(data, info)
-        }
-        if status == 401 { throw UsageError.needsSignIn }
-        return try Self.snapshot(status, body)
+        try preflight()
+        let home = profileHome(info)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try AtomicFile.write(data, to: home.appending(path: "auth.json"), permissions: 0o600)
     }
 
     /// Deletes the vault copy only. Never logs out (that would revoke the login everywhere).
@@ -311,52 +376,6 @@ public actor CodexAccounts {
         (try? Data(contentsOf: paths.codexHome.appending(path: "app-server-daemon/\(file)"))).flatMap { Self.livePid(pidFile: $0) }
     }
 
-    // MARK: - Network
-
-    private func fetchUsage(_ data: Data, _ info: CodexAccountInfo) async throws -> (Int, Data) {
-        guard let token = CodexAuthFile.accessToken(of: data) else { throw UsageError.needsSignIn }
-        let (body, response) = try await http.send(CodexUsage.request(accessToken: token, accountId: info.accountId))
-        return (response.statusCode, body)
-    }
-
-    /// Refreshes a parked login and stores the merged auth.json back in its slot before it is used.
-    /// Serialized with switches, so a login is never refreshed while it is being checked out.
-    private func refreshParked(_ info: CodexAccountInfo, from used: Data) async throws -> Data {
-        await lock()
-        defer { unlock() }
-        if let data = try profileLogin(info) { return data }
-        switch live() {
-        case .login(let liveInfo, _) where liveInfo.isSameLogin(as: info):
-            throw UsageError.unexpected("Codex is using this account now")
-        case .unreadable:
-            throw UsageError.unexpected("Codex sign-in file is busy; try again")
-        default:
-            break
-        }
-        guard let current = try secrets.read(info.vaultKey) else { throw UsageError.notConnected }
-        if current != used { return current }  // someone refreshed or checked in while we waited
-        guard let refreshToken = CodexAuthFile.refreshToken(of: current) else { throw UsageError.needsSignIn }
-
-        var request = URLRequest(url: Self.tokenURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "grant_type": "refresh_token", "client_id": Self.clientID, "refresh_token": refreshToken,
-        ])
-        let (body, response) = try await http.send(request)
-        guard response.statusCode == 200, let answer = JSON.object(body) else {
-            if Self.isPermanentRefreshFailure(status: response.statusCode, body: body) { throw UsageError.needsSignIn }
-            throw UsageError.unexpected("Token refresh failed (HTTP \(response.statusCode))")
-        }
-        guard let merged = CodexAuthFile.merging(current, refreshed: answer, at: Date()),
-              CodexAuthFile.identity(of: merged)?.isSameLogin(as: info) == true
-        else { throw UsageError.unexpected("Unexpected token refresh answer") }
-        // Keep whatever replaced the slot meanwhile (a check-in or forget wins).
-        if try secrets.read(info.vaultKey) == current { try secrets.write(merged, for: info.vaultKey) }
-        return merged
-    }
-
     // MARK: - Lock
 
     private func lock() async {
@@ -372,27 +391,6 @@ public actor CodexAccounts {
     }
 
     // MARK: - Pure helpers
-
-    static func snapshot(_ status: Int, _ body: Data) throws -> UsageSnapshot {
-        guard status == 200 else { throw UsageError.unexpected("ChatGPT usage: HTTP \(status)") }
-        return try CodexUsage.parse(body)
-    }
-
-    /// No access token, or one that expires within 5 minutes.
-    static func expiresSoon(_ authJSON: Data, now: Date = Date()) -> Bool {
-        guard let token = CodexAuthFile.accessToken(of: authJSON) else { return true }
-        guard let exp = JWT.expiry(token) else { return false }
-        return exp < now.addingTimeInterval(300)
-    }
-
-    /// refresh_token_expired/reused/invalidated, any 401, or 400 invalid_grant.
-    static func isPermanentRefreshFailure(status: Int, body: Data) -> Bool {
-        let root = JSON.object(body) ?? [:]
-        let code = (text(root["error"]) ?? text((root["error"] as? [String: Any])?["code"]) ?? text(root["code"]))?.lowercased()
-        if status == 401 { return true }
-        if status == 400, code == "invalid_grant" { return true }
-        return ["refresh_token_expired", "refresh_token_reused", "refresh_token_invalidated"].contains(code ?? "")
-    }
 
     /// True when config.toml moves Codex credentials to the keychain (`cli_auth_credentials_store` keyring/auto).
     static func storesCredentialsInKeychain(_ toml: String) -> Bool {

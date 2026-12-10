@@ -320,6 +320,46 @@ private final class Flag: @unchecked Sendable {
         #expect(ControlAccount.inDisplayOrder(mixed).map(\.label) == ["Work Max", "me@example.com", "me@example.com", "team@example.com", "Kimi", "Z.ai"])
     }
 
+    @Test func savedPanelOrderSurvivesRefreshAndChangingAccounts() throws {
+        let zai = ControlAccount(id: UUID(), provider: .zai, label: "Z.ai", state: .idle)
+        let grok = ControlAccount(id: UUID(), provider: .grok, label: "Grok", state: .idle)
+        let mixed = [kimi, codexMe, zai, claudeWork, codexTeam, claudeMe]
+        var order = PanelOrder()
+        order.moveSection(.limits, before: .claude)
+        order.moveAccount(kimi.id, before: nil, in: .limits, siblings: [kimi.id, zai.id])
+        order.moveAccount(codexTeam.id, before: codexMe.id, in: .codex, siblings: [codexMe.id, codexTeam.id])
+        let saved = try JSON.decoder.decode(PanelOrder.self, from: JSON.encoder.encode(order))
+        let ordered = ControlAccount.inDisplayOrder(mixed, order: saved)
+        #expect(ordered.map(\.id) == [zai.id, kimi.id, claudeWork.id, claudeMe.id, codexTeam.id, codexMe.id])
+        let status = StatusText(color: false).render(ordered)
+        #expect(status.hasPrefix("Limits\n1 "))
+        #expect(status.contains("\nCodex\n5 "))
+        let changed = [grok, claudeMe, kimi, zai, codexMe]
+        #expect(ControlAccount.inDisplayOrder(changed, order: saved).map(\.id) == [zai.id, kimi.id, grok.id, claudeMe.id, codexMe.id])
+    }
+
+    @Test func movingOntoSelfOrOutsideTheSectionDoesNothing() {
+        var order = PanelOrder()
+        let initial = order
+        let siblings = [claudeMe.id, claudeWork.id]
+        order.moveAccount(claudeMe.id, before: claudeMe.id, in: .claude, siblings: siblings)
+        order.moveAccount(claudeMe.id, before: codexMe.id, in: .claude, siblings: siblings)
+        order.moveAccount(codexMe.id, before: claudeMe.id, in: .claude, siblings: siblings)
+        #expect(order == initial)
+    }
+
+    @Test func rearrangingEqualAccountsKeepsThePanelsBestChoice() {
+        var starred = codexMe
+        starred.best = true
+        var other = starred
+        other.id = UUID()
+        other.best = false
+        let usage = UsageSnapshot(windows: [UsageWindow(kind: .weekly, usedPercent: 20)], asOf: Date(), source: "test")
+        starred.windows = usage.windows.map(ControlAccount.Window.init)
+        other.windows = starred.windows
+        #expect(ControlAccount.best(of: .codex, in: [other, starred])?.id == starred.id)
+    }
+
     @Test func providerNames() {
         #expect(Provider(cliName: "Z.AI") == .zai)
         #expect(Provider(cliName: "zai") == .zai)
@@ -331,6 +371,23 @@ private final class Flag: @unchecked Sendable {
 // MARK: Text and JSON
 
 @Suite struct StatusTextTests {
+    @Test func antigravityGroupsAreVisibleAndBestUsesGeminiQuota() throws {
+        let row = ControlAccount(id: UUID(), provider: .antigravity, label: "Work", state: .active,
+                                 usage: UsageSnapshot(windows: [
+                                    UsageWindow(kind: .fiveHour, usedPercent: 25),
+                                    UsageWindow(kind: .weekly, usedPercent: 50),
+                                    UsageWindow(kind: .weekly, label: "Claude/GPT", usedPercent: 100)
+                                 ], asOf: now, source: "Antigravity"))
+        let output = text().render(row, number: 1)
+        #expect(output.contains("Gemini · 5h"))
+        #expect(output.contains("Gemini · 7d"))
+        #expect(output.contains("Claude/GPT · 7d"))
+        #expect(row.roomLeft == 50)
+        #expect(PanelSection(row.provider) == .limits)
+        let saved = Account(provider: .antigravity, label: "Work", createdAt: now, antigravityEmail: "one@example.com")
+        #expect(try JSON.decoder.decode(Account.self, from: JSON.encoder.encode(saved)) == saved)
+    }
+
     let utc = TimeZone(identifier: "UTC")!
     /// Tuesday 2026-10-20 10:00 UTC.
     let now = Date(timeIntervalSince1970: 1_792_490_400)

@@ -1,19 +1,57 @@
 ---
 name: orchestrate
-description: Use Codex as the integrator and existing Claude desktop memberships as finite reviewers or executors. Select exact accounts, compare independent opinions, and carry interrupted work to another verified membership without duplicate writers.
+description: Run Claude or Codex with the selected CLI account or the best available quota. Let tasks finish without a default time or turn cap and collect results tied to the exact account. Either AI can call the other through openaccs-agent or the OpenAccs MCP tools.
 ---
 
 # OpenAccs orchestration
 
-Codex owns the objective, context, decisions and final result. Delegate a bounded piece to Claude when another perspective or a separate executor helps. Prefer the user's existing project owner and session. Do not add a monitor, scheduler, sign-in or new environment for this workflow.
+The calling AI owns the objective, decisions and final result. Delegate clearly scoped work to another authenticated Claude or Codex CLI account. Prefer existing project owners. Do not duplicate an active task or add a monitor.
 
-## Capabilities and limits
+## CLI first
 
-The local tools read OpenAccs memberships, reserve task ownership, verify desktop-card metadata and preserve checkpoints. They **do not launch, send to, stop or restart Claude**. Use the host's supported computer-use tools for actual desktop interaction. If that surface cannot identify the exact PID/window, report the blocker; do not substitute a different account or standalone CLI.
+If this chat's MCP connection is unavailable or still has the old tool schema, use `openaccs-agent` in the terminal immediately. It uses the same account checks; a plugin reload is not a prerequisite for authorized work.
 
-Desktop login and Claude Code CLI login are separate. The plugin does not read, copy or export credentials. A PID proves a profile is open, not that an agent ran. A replicated session card proves stored metadata, not that the session is executing there. Standard speed and stopped/auto-resume state require fresh computer-use readback; tools label these as `caller_observed`.
+Use `cli_run` with `accountId:"selected"` (the default), `accountId:"auto"`, or an exact saved account UUID. `selected` keeps the current native CLI login; an exact UUID pins the requested membership. Use `auto` when the user asks for the best available quota. Account selection never changes the requested provider, model or effort. `cli_accounts(refresh:true)` shows native sign-in, model catalogs and quota status. `cli_login_plan` explains an unavailable sign-in; `cli_result` reads an existing run without executing it again. Desktop window selection is separate from CLI execution.
 
-## Start with one brief
+The same operations are available to either agent in a terminal:
+
+```sh
+openaccs-agent accounts --refresh
+openaccs-agent select --model claude-opus-5-5
+openaccs-agent login-plan ACCOUNT_UUID
+openaccs-agent run --account auto --task unique-review \
+  --worktree /absolute/checkout --mode read --model claude-opus-5-5 \
+  --effort max --speed standard --prompt-file /absolute/brief.md
+openaccs-agent result unique-review
+```
+
+Choose an explicit model and supported effort from `cli_accounts(refresh:true)` / `accounts --refresh` for either provider. Availability belongs to that account; desktop model names may be unavailable in its CLI. Preserve the requested model and effort; do not fall back silently. Effort defaults to Max and speed is Standard. The optional `--revision` pins the expected HEAD; the terminal command reads HEAD when omitted. Use a unique task name for each deliberate run. A repeated name must not create a duplicate executor.
+
+Each account uses its own native CLI configuration and subscription login. No desktop cookies, token exports, copied credentials, API keys, or shared-auth swaps. A desktop login is not a CLI login. Native initialization must verify the requested account, model, effort and Standard speed before any task prompt. Cached identity is labelled as such; do not call it independent server verification. Missing or conflicting identity blocks execution.
+
+**Missing quota telemetry does not require permission to run through a verified Claude CLI login.** Run the authorized task and let the native provider enforce its limits. Record quota as unknown; never describe it as zero, unlimited, or verified available. A known exhausted relevant limit still blocks execution. A quota failure must not be treated as an authentication failure.
+
+Automatic selection uses fresh measurements: weekly-only accounts with at least 10% weekly remaining first, then Max/high-capacity accounts by five-hour quota remaining, with weekly quota as a tie-break. Below the weekly reserve, an account loses that priority. Relevant model limits constrain selection too. Verified accounts with unknown or stale quota rank last. If all eligible accounts have unknown quota, the selected native CLI account is preferred. `openaccs-agent select --model MODEL` previews the account and selection reason without sending a prompt.
+
+Use only accounts that are yours, each for its own purpose. `auto` chooses where a task starts. It is not for carrying a task to another account after a plan's limit stopped it: the providers' terms do not allow using several accounts to get around a limit, so a provider refusal ends the run.
+
+Runs have no default deadline or turn cap. Omit `timeoutSeconds` and `maxTurns`, or use `0`; set positive limits only when the user requests them. The terminal equivalents are optional `--timeout SECONDS` and `--max-turns N`. Authentication and setup retain short timeouts, then work continues until native completion, cancellation or provider failure. For long work, run the CLI in the caller's terminal execution session and follow it through completion; the caller can interrupt that exact process. MCP cancellation or client disconnect also stops the owned run; status requests remain responsive during execution. The runner waits for its child to exit before releasing ownership. There is no hidden retry or account rotation after dispatch. If interrupted or refused by the provider, inspect the recorded result and preserve the checkpoint before deciding how to continue. `cli_result` returns the recorded account, settings, session, outcome and output evidence. A successful process exit is not proof a requested product change is correct: inspect the result and run the relevant checks.
+
+Use `read` for review or research; `write` only for authorized implementation. Write tasks must use an unowned checkout or their existing owner's checkout with permission. The plugin's ownership checks cover its own tasks; coordinate external writers separately. Do not overwrite desktop lifecycle records or migrate a running desktop session into CLI. Different-account continuation passes the accepted checkpoint as context after the old run has ended; it does not copy session files.
+
+Useful patterns: Claude critiques a Codex diff; Codex checks Claude's implementation; independent accounts review the same frozen brief; one agent implements in a separate checkout and the caller integrates. Keep each delegation within its objective and don't ask children to recursively delegate.
+
+## Existing desktop tasks
+
+The following legacy tools preserve already-owned desktop work. Use them only when that task's existing owner continues through the desktop. Their stricter desktop quota and window-evidence requirements apply only to `accounts_list` / `task_*`; do not apply them to `cli_run` or request extra permission for a verified CLI login with unknown quota.
+
+### Desktop capabilities and limits
+
+The desktop lifecycle tools read OpenAccs memberships, reserve task ownership, verify desktop-card metadata and preserve checkpoints. They **do not launch, send to, stop or restart Claude**. Use the host's supported computer-use tools for actual desktop interaction. If that surface cannot identify the exact PID/window, report the blocker; do not substitute a different account or standalone CLI.
+
+Desktop login and Claude Code CLI login are separate. These desktop task tools do not copy or export credentials. A PID proves a profile is open, not that an agent ran. A replicated session card proves stored metadata, not that the session is executing there. Standard speed and stopped/auto-resume state require fresh computer-use readback; tools label these as `caller_observed`.
+
+### Start with one brief
 
 Record: objective, allowed scope, sources/source revision, exact worktree, expected output, owner, account and organization, model/effort/speed, round budget, disposition. Keep the task's source list in the brief or checkpoint artifact. A review grants no repository writes. A draft grants no send, publish or deployment permission.
 
@@ -30,7 +68,7 @@ For an already owned task, coordinate with its existing owner before touching it
 
 Do not send prompts to other users or channels. Project artifacts and local desktop prompts stay within the user's authorized task. Avoid including secrets in briefs, checkpoints or result files.
 
-## Pick the smallest useful workflow
+### Pick the smallest useful workflow
 
 | Workflow | Finite sequence | Final output |
 |---|---|---|
@@ -49,7 +87,7 @@ Practical cases:
 - **BBF:** adversarial review of the same frozen material; report substantive objections instead of votes.
 - **AiGid:** preserve the current session, checkout and defect checkpoint. Stop its old auto-resume before account handoff. A passed baseline need not be rerun until relevant code changes.
 
-## Quota or interruption handoff
+### Quota or interruption handoff
 
 1. Capture the last completed action, files changed, worktree/source revision, exact old session, artifacts, unresolved questions and next step with `task_checkpoint`.
 2. `task_cancel` only records `stop_required` and keeps the lease. It does not terminate anything. Stop the **exact job** with supported computer use and disable its auto-resume. Inspect and clear any queued or scheduled retries too: an acknowledged stop or unchecked checkbox alone may leave a retry alive. Do not quit or restart the whole profile; it can contain other jobs.
@@ -59,7 +97,7 @@ Practical cases:
 
 If no account qualifies, preserve the checkpoint and report the exact reason. Do not spend paid API credits, create logins, transfer tokens, or bypass a provider refusal. The model may not be silently downgraded. Reaching a quota reset is not itself evidence that work resumed.
 
-## Recovery
+### Recovery
 
 `tasks_list` and `task_status` survive client/app restart. Pass the returned `attempt` as `expectedAttempt` to every mutating task call. A stale cancel, release or observation cannot unlock or overwrite a later executor. Ownership does not expire automatically; an apparently stale task may still have an active external executor. Inspect the exact old session and capture stop evidence before release/resume. Repeating the same `task_prepare` ID and request is idempotent; changing an existing request under the same ID is rejected. A duplicate resume is rejected without starting anything; read status to recover the new attempt.
 

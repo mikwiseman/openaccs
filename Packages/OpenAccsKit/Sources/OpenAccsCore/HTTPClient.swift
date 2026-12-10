@@ -8,8 +8,9 @@ public protocol HTTPClient: Sendable {
 public struct URLSessionHTTPClient: HTTPClient {
     private let session: URLSession
 
-    public init() {
+    public init(useSystemProxy: Bool = true) {
         let config = URLSessionConfiguration.ephemeral
+        if !useSystemProxy { config.connectionProxyDictionary = [:] }
         config.timeoutIntervalForRequest = 20
         config.httpCookieStorage = nil
         config.urlCache = nil

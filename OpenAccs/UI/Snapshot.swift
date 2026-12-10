@@ -3,7 +3,7 @@ import AppKit
 import OpenAccsCore
 import SetupKit
 
-/// `OpenAccs --snapshot <png> [--demo] [--dark] [--add <provider> | --settings | --setup]` renders the
+/// `OpenAccs --snapshot <png> [--demo] [--dark] [--add <provider> | --arrange | --settings | --setup]` renders the
 /// panel (or an add view, the Settings window or
 /// its Setup tab) at 2x to a PNG and exits, without a menu-bar item. For checking the UI without clicking. A live
 /// `--setup` scans this Mac (read only) first.
@@ -41,18 +41,16 @@ enum Snapshot {
             root = AnyView(InstructionsView(model: InstructionsModel(context: { SetupService.context() }))
                 .frame(width: 900, height: 620))
         } else if args.contains("--setup") {
-            let setup = args.contains("--demo") ? SetupModel(demo: SetupModel.demoReports)
-                : SetupModel(context: { SetupService.context() }, scan: OneSetup.scan)
-            Task { await setup.refresh() }
-            let deadline = Date().addingTimeInterval(60)
-            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } while (setup.isScanning || setup.reports.isEmpty) && Date() < deadline
+            let reports = args.contains("--demo") ? SetupModel.demoReports : OneSetup.scan(SetupService.context())
+            let servers = args.contains("--demo") ? ["stripe": "mcp.stripe.com"] : MCPSetup.claudeLoginServers(SetupService.context())
+            let setup = SetupModel(demo: reports, claudeServers: servers)
             root = args.contains("--review")
                 ? AnyView(ReviewSheet(model: setup, selected: Set(setup.reports.recommendedChanges.map(\.id))) {})
                 : AnyView(SetupView(model: setup).frame(width: 520, height: 440))
         } else if args.contains("--settings") {
             root = AnyView(SettingsView(model: model, updater: AppUpdater.shared))
         } else {
-            root = AnyView(PanelView(model: model, adding: adding))
+            root = AnyView(PanelView(model: model, adding: adding, arranging: args.contains("--arrange")))
         }
         let host = NSHostingView(rootView: root.background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 400),
@@ -84,6 +82,7 @@ enum Snapshot {
             NSApplication.shared.setActivationPolicy(.accessory)
             window.styleMask = [.titled, .closable]
             window.title = Paths.isOverridden ? "OpenAccs — Test profiles" : "OpenAccs — Preview"
+            window.center()
             window.orderBack(nil)
             NSApplication.shared.run()
         }

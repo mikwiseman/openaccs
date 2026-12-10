@@ -1,11 +1,13 @@
 import SwiftUI
 import OpenAccsCore
+import ClaudeKit
 
 /// Realistic stand-in data for snapshots and UI work. Actions only pretend.
 /// `OPENACCS_DEMO=empty` starts with no accounts; `OPENACCS_DEMO=long` adds every edge case.
 @MainActor @Observable
 final class DemoModel: PanelModel {
     var rows: [PanelRow]
+    var panelOrder = PanelOrder()
     var isRefreshing = false
     var notice: String?
     var launchAtLogin = true
@@ -34,6 +36,7 @@ final class DemoModel: PanelModel {
                 usage: usage("Max", [
                     UsageWindow(kind: .fiveHour, usedPercent: 100, resetsAt: inMinutes(72)),
                     UsageWindow(kind: .weekly, usedPercent: 85, resetsAt: thu),
+                    UsageWindow(kind: .weekly, label: "Fable", usedPercent: 44, resetsAt: thu),
                 ], source: "Claude"),
                 limitsGroup: "demo-me", hasFolder: true
             ),
@@ -60,6 +63,7 @@ final class DemoModel: PanelModel {
                 ], resets: 1),
                 isBest: true
             ),
+            Self.antigravityRow(now),
             PanelRow(
                 id: UUID(), provider: .grok, label: "Grok", color: 7, plan: "SuperGrok", state: .active,
                 usage: usage("SuperGrok", [UsageWindow(kind: .weekly, usedPercent: 47, resetsAt: sat)],
@@ -81,6 +85,16 @@ final class DemoModel: PanelModel {
         switch ProcessInfo.processInfo.environment["OPENACCS_DEMO"] {
         case "empty":
             rows = []
+        case "memberships":
+            rows = Array(rows.prefix(2))
+            rows[0].label = "Personal Max"
+            rows[1].label = "WaiWai Team"
+            for i in rows.indices {
+                rows[i].membership = ControlMembership(accountUuid: "11111111-1111-4111-8111-111111111111",
+                    organizationUuid: i == 0 ? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" : "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    organizationName: rows[i].label, email: "me@example.com", verified: true, selected: i == 0)
+            }
+            rows[1].error = "Desktop uses another membership"
         case "long":
             notice = "accounts.json could not be read. Showing what OpenAccs found on this Mac."
             rows.insert(contentsOf: [
@@ -96,17 +110,17 @@ final class DemoModel: PanelModel {
                 // One account in two windows, not connected yet.
                 PanelRow(
                     id: UUID(), provider: .claude, label: "Side project", color: 5, plan: nil, state: .running,
-                    usage: nil, error: "Sign in inside Claude", needsSignIn: true, pendingChanges: 3, limitsGroup: "demo-side", hasFolder: true
+                    usage: nil, error: "Connect CLI for live limits", needsSignIn: true, pendingChanges: 3, limitsGroup: "demo-side", hasFolder: true
                 ),
                 PanelRow(
                     id: UUID(), provider: .claude, label: "Weekend", color: 2, plan: nil, state: .idle,
-                    usage: nil, error: "Sign in inside Claude", needsSignIn: true, limitsGroup: "demo-side", hasFolder: true
+                    usage: nil, error: "Connect CLI for live limits", needsSignIn: true, limitsGroup: "demo-side", hasFolder: true
                 ),
                 // Not connected, but a chat ran into its 5-hour limit: that one says when it's back.
                 PanelRow(
                     id: UUID(), provider: .claude, label: "night@example.com", color: 7, plan: nil, state: .idle,
                     usage: usage(nil, [UsageWindow(kind: .fiveHour, usedPercent: 100, resetsAt: inMinutes(42))], source: "Claude"),
-                    error: "Sign in inside Claude", needsSignIn: true, limitsGroup: "demo-night", hasFolder: true
+                    error: "Connect CLI for live limits", needsSignIn: true, limitsGroup: "demo-night", hasFolder: true
                 ),
                 PanelRow(
                     id: UUID(), provider: .claude, label: "Lab", color: 6, plan: "Pro", state: .running,
@@ -118,7 +132,7 @@ final class DemoModel: PanelModel {
                 ),
                 PanelRow(
                     id: UUID(), provider: .claude, label: "Old login", color: 7, plan: nil, state: .idle,
-                    usage: nil, error: "Limits signed out", needsSignIn: true, limitsGroup: "demo-old", hasFolder: true
+                    usage: nil, error: "Connect CLI for live limits", needsSignIn: true, limitsGroup: "demo-old", hasFolder: true
                 ),
                 PanelRow(
                     id: UUID(), provider: .claude, label: "New window", color: 4, plan: nil, state: .idle,
@@ -156,6 +170,9 @@ final class DemoModel: PanelModel {
             rows[i].state = .running
         } else if rows[i].provider == .claude {
             rows[i].state = .running
+            if rows[i].membership?.selected == false {
+                throw AppError.selectMembership(rows[i].label)
+            }
         }
     }
 
@@ -181,6 +198,14 @@ final class DemoModel: PanelModel {
 
     func importClaudeMemberships(_ id: UUID?) async throws { }
 
+    func claudeCLIConnection(_ id: UUID) throws -> ClaudeCLIConnectionPlan {
+        let member = rows.first { $0.id == id }?.membership
+        return try ClaudeCodeCLI(paths: .current).connectionPlan(accountID: id,
+            info: ClaudeAccountInfo(accountUuid: member?.accountUuid ?? "11111111-1111-4111-8111-111111111111",
+                organizationUuid: member?.organizationUuid ?? "22222222-2222-4222-8222-222222222222",
+                organizationName: member?.organizationName ?? "Personal Max", email: member?.email ?? "me@example.com"))
+    }
+
     func addClaude(label: String) async throws {
         try await Task.sleep(for: .seconds(1))
         rows.insert(PanelRow(id: UUID(), provider: .claude, label: label, color: 5, plan: nil, state: .running,
@@ -191,6 +216,21 @@ final class DemoModel: PanelModel {
     func addCodex() async throws {
         try await Task.sleep(for: .seconds(3))
         throw DemoError("Sign-in was cancelled in the browser.")
+    }
+
+    private static func antigravityRow(_ now: Date) -> PanelRow {
+        let usage = UsageSnapshot(plan: "Google AI Ultra", windows: [
+            UsageWindow(kind: .fiveHour, usedPercent: 28, resetsAt: now.addingTimeInterval(9000)),
+            UsageWindow(kind: .weekly, usedPercent: 43, resetsAt: now.addingTimeInterval(4 * 86400)),
+            UsageWindow(kind: .fiveHour, label: "Claude/GPT", usedPercent: 10),
+            UsageWindow(kind: .weekly, label: "Claude/GPT", usedPercent: 20)
+        ], asOf: now, source: "Antigravity")
+        return PanelRow(id: UUID(), provider: .antigravity, label: "me@example.com", color: 1,
+                        plan: usage.plan, state: .active, usage: usage)
+    }
+
+    func addAntigravity() async throws {
+        if !rows.contains(where: { $0.provider == .antigravity }) { rows.append(Self.antigravityRow(Date())) }
     }
 
     func addGrokCLI() async throws {

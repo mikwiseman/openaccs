@@ -48,7 +48,7 @@ final class ControlHandler {
     }
 
     private func answer(_ error: String?) -> ControlResponse {
-        ControlResponse(error: error, accounts: ControlAccount.inDisplayOrder(model.rows.map(Self.account)), notice: model.notice)
+        ControlResponse(error: error, accounts: ControlAccount.inDisplayOrder(model.rows.map(Self.account), order: model.panelOrder), notice: model.notice)
     }
 
     private func perform(_ request: ControlRequest) async throws {
@@ -69,7 +69,7 @@ final class ControlHandler {
             let id = try row(request.id, claudeOnly: "restart").id
             try await toTheEnd { try await model.restart(id) }
         case .connect:
-            // Compatibility alias for older CLI clients; no separate sign-in.
+            // Reads the limits now. Signing Claude Code in stays the user's own step.
             let row = try row(request.id, claudeOnly: "connect")
             try await model.connectExactLimits(row.id)
         case .rename:
@@ -93,6 +93,8 @@ final class ControlHandler {
             try await toTheEnd { try await model.addClaude(label: name) }
         case .codex:
             try await model.addCodex()
+        case .antigravity:
+            try await model.addAntigravity()
         case .grok:
             try await model.addGrokCLI()
         case .grokBot:
@@ -104,7 +106,7 @@ final class ControlHandler {
             guard !key.isEmpty else { throw Failure("No key given.") }
             try await model.addZai(key: key, region: region)
         case nil:
-            throw Failure("Add what? claude, codex, grok, grok-bot, kimi or zai.")
+            throw Failure("Add what? claude, codex, antigravity, grok, grok-bot, kimi or zai.")
         }
     }
 

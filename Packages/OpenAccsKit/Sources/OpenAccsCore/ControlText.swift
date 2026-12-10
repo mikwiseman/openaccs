@@ -143,7 +143,9 @@ public struct ControlAccount: Codable, Sendable, Hashable, Identifiable {
 
     /// The best of `provider`'s working accounts (signed in, with numbers), by the same rule as the panel's ✦.
     public static func best(of provider: Provider, in accounts: [ControlAccount], now: Date = Date()) -> ControlAccount? {
-        Room.best(accounts.filter { $0.provider == provider && !$0.needsSignIn && $0.isCurrent(now: now) }.compactMap { a in a.room.map { (a, $0) } })
+        let eligible = accounts.filter { $0.provider == provider && !$0.needsSignIn && $0.isCurrent(now: now) }
+        // On equal quotas, keep the panel’s existing choice even after the user moves it.
+        return Room.best(eligible.sorted { $0.best && !$1.best }.compactMap { a in a.room.map { (a, $0) } })
     }
 
     /// False for numbers over 30 minutes old that don't say when any limit resets (the Claude app's own):
@@ -153,9 +155,9 @@ public struct ControlAccount: Codable, Sendable, Hashable, Identifiable {
         return windows.contains { $0.label == nil && $0.resetsAt != nil }
     }
 
-    /// Panel order: Claude, Codex, then Limits (Grok, Kimi, Z.ai as added). Row numbers follow it.
-    public static func inDisplayOrder(_ accounts: [ControlAccount]) -> [ControlAccount] {
-        PanelSection.allCases.flatMap { section in accounts.filter { section.includes($0.provider) } }
+    /// Row numbers follow the user's panel order.
+    public static func inDisplayOrder(_ accounts: [ControlAccount], order: PanelOrder = PanelOrder()) -> [ControlAccount] {
+        order.groups(accounts, provider: \.provider).flatMap(\.rows)
     }
 
     /// `openaccs status --json`: `{"accounts": [...]}`, sorted keys, ISO-8601 dates.
@@ -237,32 +239,11 @@ public struct Room: Sendable, Equatable {
 }
 
 extension Provider {
-    /// The provider a user typed: "claude", "codex", "grok", "kimi", "zai" or "z.ai" (any case).
+    /// A provider name as typed on the command line (any case).
     public init?(cliName: String) {
         let name = cliName.lowercased()
         if name == "z.ai" { self = .zai; return }
         self.init(rawValue: name)
-    }
-}
-
-/// The panel's sections.
-enum PanelSection: CaseIterable {
-    case claude, codex, limits
-
-    var title: String {
-        switch self {
-        case .claude: "Claude"
-        case .codex: "Codex"
-        case .limits: "Limits"
-        }
-    }
-
-    func includes(_ provider: Provider) -> Bool {
-        switch self {
-        case .claude: provider == .claude
-        case .codex: provider == .codex
-        case .limits: provider != .claude && provider != .codex
-        }
     }
 }
 
@@ -334,12 +315,12 @@ public struct StatusText: Sendable {
         }
         let layout = Layout(numberWidth: String(accounts.count).count,
                             titleWidth: min(36, shown.map { Self.title($0.element).count }.max() ?? 0))
-        var first = true
-        for section in PanelSection.allCases {
-            let rows = shown.filter { section.includes($0.element.provider) }
-            guard !rows.isEmpty else { continue }
-            if !first { lines.append("") }
-            first = false
+        var seen = Set<PanelSection>()
+        for (_, account) in shown {
+            let section = PanelSection(account.provider)
+            guard seen.insert(section).inserted else { continue }
+            let rows = shown.filter { PanelSection($0.element.provider) == section }
+            if seen.count > 1 { lines.append("") }
             lines.append(paint(section.title, .bold))
             for (i, account) in rows { lines += block(account, number: i + 1, layout: layout) }
         }
@@ -368,19 +349,23 @@ public struct StatusText: Sendable {
         }
         let indent = String(repeating: " ", count: layout.numberWidth + 3)
         var lines = [head]
-        for w in a.mainWindows { lines.append(indent + meter(w)) }
+        let scoped = a.provider == .antigravity ? a.windows.filter { $0.label != nil } : []
+        for w in a.mainWindows + scoped {
+            lines.append(indent + meter(w, group: a.provider == .antigravity ? w.label ?? "Gemini" : nil))
+        }
         let notes = notes(a, number: number)
         if !notes.isEmpty { lines.append(indent + notes) }
         return lines
     }
 
     /// `5h  ━━━━━━━───   72% left · resets in 1h 12m`
-    func meter(_ w: ControlAccount.Window) -> String {
+    func meter(_ w: ControlAccount.Window, group: String? = nil) -> String {
         let empty = w.usedPercent >= 100
         let cells = empty || w.leftPercent <= 0 ? 0 : max(1, min(10, Int((w.leftPercent / 10).rounded())))
         let tone: Tone = empty ? .red : w.leftPercent < 21 ? .yellow : .plain   // 20% left or less, as shown
         let bar = paint(String(repeating: "━", count: cells), tone) + paint(String(repeating: "─", count: 10 - cells), .dim)
-        let name = Self.windowName(w).padding(toLength: 3, withPad: " ", startingAt: 0)
+        let duration = Self.windowName(w)
+        let name = group.map { "\($0) · \(duration)" } ?? duration.padding(toLength: 3, withPad: " ", startingAt: 0)
         var text = "\(paint(name, .dim)) \(bar)  " + paint(Self.left(w), tone)
         if let reset = reset(w.resetsAt, empty: empty) { text += paint(" · \(reset)", .dim) }
         return text

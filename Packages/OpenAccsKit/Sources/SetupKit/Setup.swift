@@ -12,13 +12,14 @@ import OpenAccsCore
 /// - A file a running app keeps in memory is written only while that app is closed (`waitsFor`).
 public enum SetupArea: String, CaseIterable, Codable, Sendable, Hashable {
     /// `claudeApp` is scanned no more (the Claude sync keeps those settings the same); History may still hold its changes.
-    case instructions, skills, mcp, claudeApp, defaults, importSync
+    case instructions, skills, mcp, claudeApp, defaults, importSync, antigravity
 
     public var title: String {
         switch self {
         case .instructions: "Instructions"
         case .skills: "Skills"
         case .mcp: "MCP servers"
+        case .antigravity: "Antigravity"
         case .claudeApp: "Claude app"
         case .defaults: "Defaults"
         case .importSync: "ChatGPT Import"
@@ -106,13 +107,15 @@ public struct SetupItem: Codable, Sendable, Hashable, Identifiable {
     public var name: String
     public var claude: Presence
     public var codex: Presence
+    public var antigravity: Presence?
     public var note: String?
 
-    public init(id: String, name: String, claude: Presence, codex: Presence, note: String? = nil) {
+    public init(id: String, name: String, claude: Presence, codex: Presence, note: String? = nil, antigravity: Presence? = nil) {
         self.id = id
         self.name = name
         self.claude = claude
         self.codex = codex
+        self.antigravity = antigravity
         self.note = note
     }
 }
@@ -151,6 +154,10 @@ public enum FileOperation: Codable, Sendable, Hashable {
     case json(path: String, key: String, value: String, expected: String?)
     /// One user-scope Claude MCP server, changed through Claude's CLI and checked before Apply and Undo.
     case claudeMCP(name: String, value: String?, expected: String?)
+    /// One Codex chat moved into Archived chats (or back) through Codex's CLI, with the `recency_at_ms` it had when
+    /// planned. Every turn moves that, so Apply and Undo do nothing if one ran since; a chat already where it should
+    /// be is left as it is.
+    case codexChat(id: String, archive: Bool, recency: Int)
     /// Create or replace a file atomically.
     case write(path: String, contents: Data, permissions: Int = 0o600, expected: FileState)
     /// Make `path` a symbolic link to `target`.

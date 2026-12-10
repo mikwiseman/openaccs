@@ -16,6 +16,8 @@ public protocol CodexAppControl: Sendable {
     func restartDaemon() async throws
     /// `codex login` with `CODEX_HOME=<codexHome>`; returns when the CLI exits.
     func login(codexHome: URL, timeout: Duration) async throws
+    /// Asks Codex itself for its limits (`account/rateLimits/read`). nil is the default `~/.codex`.
+    func rateLimits(home: URL?) async throws -> Data
 }
 
 /// The real Codex desktop app (`/Applications/ChatGPT.app`) and its bundled CLI.
@@ -115,6 +117,13 @@ public struct CodexApp: CodexAppControl {
             environment: ProcessRunner.cleanEnvironment(adding: ["CODEX_HOME": codexHome.path]),
             directory: codexHome, timeout: timeout
         )
+    }
+
+    public func rateLimits(home: URL?) async throws -> Data {
+        guard let exe = executable() else { throw UsageError.unexpected("Codex is not installed") }
+        // A profile keeps Codex's shared database, exactly as its window does.
+        let environment = home.map(environment) ?? ProcessRunner.cleanEnvironment()
+        return try await CodexUsage.read(executable: exe, environment: environment, directory: home ?? paths.codexHome)
     }
 
     private func run(_ arguments: [String], environment: [String: String], directory: URL? = nil, timeout: Duration) async throws {

@@ -18,7 +18,15 @@ enum CLI {
         var words = Array(args.dropFirst())
         if words.first == "cli" { words.removeFirst() }
         do {
-            try Command(words).run()
+            if words.first == "antigravity-mcp" {
+                guard words.count == 3 else { throw Failure.usage("Invalid Antigravity MCP connection.") }
+                let home = Paths.current.home
+                let context = SetupContext(home: home, claudeProfiles: [], isRunning: { _ in false },
+                    run: { SetupService.run($0, claude: nil, home: home) })
+                try AntigravityLauncher.launch(name: words[1], policyID: words[2], context: context)
+            } else {
+                try Command(words).run()
+            }
             return 0
         } catch let failure as Failure {
             if !failure.message.isEmpty { Terminal.error(failure.message) }
@@ -95,7 +103,7 @@ private struct Command {
         let id = query.isEmpty ? nil : try resolve(query, in: App.call(ControlRequest(.status)).accounts).id
         let result = try App.call(ControlRequest(.memberships, id: id))
         if json { print(ControlAccount.json(result.accounts)) }
-        else { print("Added Claude memberships from the existing login.") }
+        else { print("Added the Claude memberships this window has used.") }
     }
 
     /// Scans and applies here, not in the app: scanning only reads, and every change checks its files first.
@@ -235,7 +243,7 @@ private struct Command {
 
     func status() throws {
         try allow(["--json"])
-        guard args.count <= 1 else { throw Failure.usage("status takes one provider at most: claude, codex, grok, kimi or zai.") }
+        guard args.count <= 1 else { throw Failure.usage("status takes one provider at most: \(Self.providerNames).") }
         let only = try args.first.map(provider)
         show(try App.call(ControlRequest(.status)), only: only)
     }
@@ -249,7 +257,7 @@ private struct Command {
 
     func best() throws {
         try allow(["--json"])
-        guard args.count == 1 else { throw Failure.usage("Best of which? openaccs best claude|codex|grok|kimi|zai") }
+        guard args.count == 1 else { throw Failure.usage("openaccs best <provider> (\(Self.providerNames))") }
         let provider = try provider(args[0])
         let accounts = try App.call(ControlRequest(.status)).accounts
         let best = try Self.best(provider, in: accounts)
@@ -306,7 +314,7 @@ private struct Command {
         let accounts = try App.call(ControlRequest(.status)).accounts
         let account: ControlAccount
         if flags.contains("--best") {
-            guard args.count == 1 else { throw Failure.usage("Use the best of which? openaccs use --best claude|codex|grok|kimi|zai") }
+            guard args.count == 1 else { throw Failure.usage("openaccs use --best <provider> (\(Self.providerNames))") }
             account = try Self.best(try provider(args[0]), in: accounts)
         } else {
             account = try resolve(query, in: accounts)
@@ -329,6 +337,8 @@ private struct Command {
             print(account.state == .open ? "Switched to \(account.label)." : "Opened \(account.label).")
         case .codex:
             print("Opened Codex on \(account.label).")
+        case .antigravity:
+            print("Opened Antigravity.")
         case .grok, .kimi, .zai:
             print("Opened the \(account.provider.displayName) usage page.")
         }
@@ -369,7 +379,7 @@ private struct Command {
     func add() throws {
         try allow(["--china"])
         guard let word = args.first?.lowercased(), let kind = word == "z.ai" ? .zai : ControlRequest.Kind(rawValue: word) else {
-            throw Failure.usage("Add what? openaccs add claude <name> | codex | grok | grok-bot | kimi | zai")
+            throw Failure.usage("Add what? openaccs add claude <name> | codex | antigravity | grok | grok-bot | kimi | zai")
         }
         let rest = Array(args.dropFirst())
         if flags.contains("--china"), kind != .kimi, kind != .zai { throw Failure.usage("--china is for kimi and zai.") }
@@ -382,6 +392,8 @@ private struct Command {
         case .codex, .grok:
             guard rest.isEmpty else { throw Failure.usage("add \(word) takes no arguments.") }
             Terminal.note("Sign in to \(kind == .codex ? "ChatGPT" : "Grok") in your browser. Ctrl-C cancels.")
+        case .antigravity:
+            guard rest.isEmpty else { throw Failure.usage("openaccs add antigravity takes no arguments.") }
         case .grokBot:
             guard rest.count <= 1 else { throw Failure.usage("openaccs add grok-bot [<bot account>]") }
             request.name = rest.first
@@ -394,6 +406,11 @@ private struct Command {
         }
         let before = Set(try App.call(ControlRequest(.status)).accounts.map(\.id))
         let after = try App.call(request).accounts
+        if kind == .antigravity {
+            let added = after.filter { $0.provider == .antigravity && !before.contains($0.id) }
+            print(added.isEmpty ? "Antigravity accounts are up to date." : "Added " + added.map(\.label).joined(separator: ", ") + ".")
+            return
+        }
         let added = after.first { !before.contains($0.id) }
         switch kind {
         case .claude:
@@ -407,9 +424,11 @@ private struct Command {
 
     // MARK: Helpers
 
+    static let providerNames = Provider.allCases.map(\.rawValue).joined(separator: ", ")
+
     func provider(_ word: String) throws -> Provider {
         guard let provider = Provider(cliName: word) else {
-            throw Failure.usage("Unknown provider “\(word)”. Use claude, codex, grok, kimi or zai.")
+            throw Failure.usage("Unknown provider “\(word)”. Use \(Self.providerNames).")
         }
         return provider
     }
@@ -463,6 +482,7 @@ private struct Command {
         case .claude: "OpenAccs forgets it. The Claude profile and its history stay on disk."
         case .codex where account.state == .active: "OpenAccs stops showing it. Codex stays signed in."
         case .codex: "OpenAccs deletes its saved sign-in for this account. Adding it back needs a browser sign-in."
+        case .antigravity: "OpenAccs stops tracking this Google account."
         case .grok, .kimi, .zai: "OpenAccs forgets this account and its saved key."
         }
     }
@@ -502,7 +522,7 @@ private struct Command {
       openaccs refresh [--json]               ask every provider now, then show status
       openaccs connect <account>              refresh Claude limits (legacy alias)
       openaccs add claude <name>
-      openaccs add codex | grok | grok-bot [<bot account>]
+      openaccs add codex | antigravity | grok | grok-bot [<bot account>]
       openaccs add kimi | zai [<key> | -] [--china]
                                               no key or "-" reads it from stdin, out of shell history
       openaccs rename <account> <new name>
@@ -515,7 +535,7 @@ private struct Command {
       openaccs help | version
 
     <account>   a name or a unique part of it, provider:name, or the number status shows
-    <provider>  claude, codex, grok, kimi, zai
+    <provider>  \(providerNames)
     aliases     limits = status · switch, open = use
     exit codes  0 ok · 1 error · 2 usage · 3 OpenAccs not reachable
 

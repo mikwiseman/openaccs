@@ -1,12 +1,13 @@
 import Foundation
 
 public enum Provider: String, Codable, CaseIterable, Sendable {
-    case claude, codex, grok, kimi, zai
+    case claude, codex, antigravity, grok, kimi, zai
 
     public var displayName: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .antigravity: "Antigravity"
         case .grok: "Grok"
         case .kimi: "Kimi"
         case .zai: "Z.ai"
@@ -26,11 +27,13 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
     public var codex: CodexAccountInfo?
     public var apiKey: APIKeyAccountInfo?
     public var grok: GrokAccountInfo?
+    /// The Google login verified by Antigravity, independent of the editable row label.
+    public var antigravityEmail: String?
 
     public init(
         id: UUID = UUID(), provider: Provider, label: String, color: Int = 0, createdAt: Date = Date(),
         claude: ClaudeAccountInfo? = nil, codex: CodexAccountInfo? = nil,
-        apiKey: APIKeyAccountInfo? = nil, grok: GrokAccountInfo? = nil
+        apiKey: APIKeyAccountInfo? = nil, grok: GrokAccountInfo? = nil, antigravityEmail: String? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -41,6 +44,7 @@ public struct Account: Codable, Identifiable, Hashable, Sendable {
         self.codex = codex
         self.apiKey = apiKey
         self.grok = grok
+        self.antigravityEmail = antigravityEmail
     }
 }
 
@@ -60,18 +64,19 @@ public struct ClaudeAccountInfo: Codable, Hashable, Sendable {
     /// it for live limits, and kept verbatim. It counts for every window whose account and org its own
     /// `.claude.json` names, so every window of an account holds the same one. nil = none stored here.
     public var cliConfigDir: String?
-    /// Last account UUID seen for this profile (from Claude's log or card folders; never config.json).
+    /// The login this record belongs to, learned from Claude's log or membership discovery.
     public var accountUuid: String?
-    /// A membership explicitly added from this login. nil keeps a legacy row following its window.
+    /// Exact membership learned from a confirmed desktop selection or discovery. nil is unresolved.
     public var organizationUuid: String?
     public var organizationName: String?
     public var email: String?
+    public var plan: String?
     /// The old config folder as it was at its last import (`TranscriptMigration.fingerprint`): unchanged
     /// means nothing new to import.
     public var importedFingerprint: String?
 
     public init(dataDir: String? = nil, legacyConfigDir: String? = nil, cliConfigDir: String? = nil, accountUuid: String? = nil,
-                organizationUuid: String? = nil, organizationName: String? = nil, email: String? = nil) {
+                organizationUuid: String? = nil, organizationName: String? = nil, email: String? = nil, plan: String? = nil) {
         self.dataDir = dataDir
         self.legacyConfigDir = legacyConfigDir
         self.cliConfigDir = cliConfigDir
@@ -79,6 +84,7 @@ public struct ClaudeAccountInfo: Codable, Hashable, Sendable {
         self.organizationUuid = organizationUuid
         self.organizationName = organizationName
         self.email = email
+        self.plan = plan
     }
 }
 

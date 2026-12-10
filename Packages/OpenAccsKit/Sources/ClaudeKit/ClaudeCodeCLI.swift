@@ -9,17 +9,35 @@ public struct ClaudeCLIIdentity: Sendable, Hashable {
     public var accountUuid: String?
     public var organizationUuid: String? = nil
 
-    /// Signed in to that account, and to that org when the CLI names one.
+    /// Cached identity must name both the account and organization. It is not live authorization proof.
     public func matches(_ key: ClaudeAccountKey) -> Bool {
         guard accountUuid?.lowercased() == key.account else { return false }
-        return organizationUuid.map { $0.lowercased() == key.org } ?? true
+        return organizationUuid?.lowercased() == key.org
     }
 
-    /// The same account, and the same org when both name one.
+    /// The same complete membership identity.
     func isSame(as other: ClaudeCLIIdentity) -> Bool {
         guard let account = accountUuid?.lowercased(), account == other.accountUuid?.lowercased() else { return false }
-        guard let org = organizationUuid?.lowercased(), let otherOrg = other.organizationUuid?.lowercased() else { return true }
+        guard let org = organizationUuid?.lowercased(), let otherOrg = other.organizationUuid?.lowercased() else { return false }
         return org == otherOrg
+    }
+}
+
+/// A user-run native connection step. Preparing it never starts OAuth or changes an existing sign-in.
+public struct ClaudeCLIConnectionPlan: Sendable, Identifiable {
+    public var id: UUID
+    public var email: String?
+    public var organization: String
+    public var accountUuid: String
+    public var organizationUuid: String
+    public var command: String
+    public var verificationCommand: String
+    public var cachedIdentity: ClaudeCLIIdentity?
+
+    public var hasWrongMembership: Bool {
+        guard let cachedIdentity else { return false }
+        return cachedIdentity.accountUuid?.lowercased() != accountUuid.lowercased()
+            || cachedIdentity.organizationUuid?.lowercased() != organizationUuid.lowercased()
     }
 }
 
@@ -61,6 +79,30 @@ public struct ClaudeCodeCLI: Sendable {
     /// Keychain item after this exact string, so a stored path is used verbatim forever.
     public func configDir(for signIn: UUID) -> URL {
         paths.claudeSignInsDir.appending(path: signIn.uuidString, directoryHint: .notDirectory)
+    }
+
+    /// `<appSupport>/Claude Code/cli-<row id>`: the stable folder of one row's own CLI sign-in, shared with the
+    /// agent plugin. Never the desktop config or a sibling's login.
+    public func connectionDir(for accountID: UUID) -> URL {
+        paths.claudeSignInsDir.appending(path: "cli-" + accountID.uuidString)
+    }
+
+    public func connectionPlan(accountID: UUID, info: ClaudeAccountInfo) throws -> ClaudeCLIConnectionPlan {
+        guard let account = info.accountUuid, !account.isEmpty,
+              let org = info.organizationUuid, !org.isEmpty else {
+            throw UsageError.unexpected("Discover memberships before connecting the CLI.")
+        }
+        guard let claude = executable() else { throw ProcessError.notFound("claude") }
+        let directory = connectionDir(for: accountID)
+        let settings = try JSONSerialization.data(withJSONObject: ["forceLoginMethod": "claudeai", "forceLoginOrgUUID": org], options: [.sortedKeys])
+        let base = ["env", "CLAUDE_CONFIG_DIR=" + directory.path, claude.path, "--setting-sources", "", "--settings", String(decoding: settings, as: UTF8.self)]
+        var login = base + ["auth", "login", "--claudeai"]
+        if let email = info.email, !email.isEmpty { login += ["--email", email] }
+        return ClaudeCLIConnectionPlan(id: accountID, email: info.email, organization: info.organizationName ?? org,
+            accountUuid: account, organizationUuid: org,
+            command: "mkdir -p " + Self.quoted(directory.path) + " && " + login.map(Self.quoted).joined(separator: " "),
+            verificationCommand: (base + ["auth", "status", "--json"]).map(Self.quoted).joined(separator: " "),
+            cachedIdentity: identity(configDir: directory))
     }
 
     /// Runs Anthropic's own sign-in (`claude auth login --claudeai`) in that folder and waits up to 10 minutes.
@@ -150,13 +192,15 @@ public struct ClaudeCodeCLI: Sendable {
         return flags.first { id == $0.0 || id.hasPrefix($0.0 + ".") }?.1
     }
 
-    /// Asks the CLI for plan limits (`get_usage` control request over stream-json). Never sends a prompt.
+    /// Asks the CLI for plan limits (`get_usage` control request over stream-json). Never sends a prompt,
+    /// and loads no settings, hooks or MCP servers: only the sign-in of that folder.
     public func usage(configDir: URL) async throws -> UsageSnapshot {
         guard ClaudeProfiles.directoryExists(configDir) else { throw UsageError.notConnected }
         guard let claude = executable() else { throw UsageError.unexpected("Claude Code is not installed") }
         let process = try LineProcess(
             claude,
-            ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"],
+            ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+             "--setting-sources", "", "--strict-mcp-config"],
             environment: environment(configDir), currentDirectory: try neutralDirectory()
         )
         let id = "openaccs-usage-\(UUID().uuidString)"
@@ -199,8 +243,8 @@ public struct ClaudeCodeCLI: Sendable {
         guard let limits = body["rate_limits"] as? [String: Any] else { throw UsageError.unexpected("Claude Code returned no limits") }
 
         var windows: [UsageWindow] = []
-        func add(_ value: Any?, _ kind: UsageWindow.Kind, _ label: String?) {
-            guard let window = value as? [String: Any], let used = JSON.double(window["utilization"]),
+        func add(_ value: Any?, _ kind: UsageWindow.Kind, _ label: String?, percentKey: String = "utilization") {
+            guard let window = value as? [String: Any], let used = JSON.double(window[percentKey]), used.isFinite,
                   !windows.contains(where: { $0.kind == kind && $0.label?.lowercased() == label?.lowercased() }) else { return }
             windows.append(UsageWindow(kind: kind, label: label, usedPercent: used, resetsAt: date(window["resets_at"])))
         }
@@ -210,6 +254,14 @@ public struct ClaudeCodeCLI: Sendable {
         add(limits["seven_day_sonnet"], .weekly, "Sonnet")
         for row in (limits["model_scoped"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] }) {
             if let name = row["display_name"] as? String, !name.isEmpty { add(row, .weekly, name) }
+        }
+        // Newer answers nest weekly model limits under their scope.
+        for case let row as [String: Any] in limits["limits"] as? [Any] ?? [] {
+            guard row["kind"] as? String == "weekly_scoped", let scope = row["scope"] as? [String: Any],
+                  let model = scope["model"] as? [String: Any],
+                  let name = (model["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { continue }
+            add(row, .weekly, name, percentKey: "percent")
         }
 
         var credits: Credits?

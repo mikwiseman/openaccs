@@ -171,7 +171,7 @@ import Testing
         let home = try SetupHome()
         let reports = OneSetup.scan(home.context())
         // The Claude app's settings stay the same through the Claude sync, not through Apply.
-        #expect(Set(reports.map(\.area)) == Set(SetupArea.allCases).subtracting([.claudeApp]))
+        #expect(Set(reports.map(\.area)) == Set(SetupArea.allCases).subtracting([.claudeApp, .antigravity]))
         #expect(home.read(".claude/settings.json") == nil)
         #expect(home.read(".codex/config.toml") == nil)
     }
