@@ -6,6 +6,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.6</title>
+            <pubDate>Thu, 10 Dec 2026 08:20:07 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.6</sparkle:version>
+            <sparkle:shortVersionString>0.5.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.6
+
+OpenAccs now follows the rules of Anthropic and OpenAI for reading your limits.
+
+- **Claude limits come from Claude Code.** Choose **Connect CLI…** in an account's menu and sign Claude Code in to that membership yourself. OpenAccs then asks Claude Code for the limits. OpenAccs no longer reads the Claude app's sign-in, no longer asks for access to Claude Safe Storage and no longer talks to claude.ai.
+- **Codex limits come from Codex.** OpenAccs asks Codex itself for the same numbers the Codex app shows. It no longer calls ChatGPT's servers or renews your Codex sign-in on its own.
+- **Memberships** are found from the folders the Claude app keeps on this Mac.
+- The sidebar order of the Claude app is left to Claude.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.6/OpenAccs-0.5.6.zip" length="6934448" type="application/octet-stream" sparkle:edSignature="MZVfbL/1aRYvAMGgO+OAB5H+CxA0Uf0E2gjp+kRPxXokPRqDO4kO72gbxn76ekO6Qohc7wS79CO9JCdYtlbVBA=="/>
+        </item>
+        <item>
             <title>0.5.5</title>
             <pubDate>Tue, 08 Dec 2026 09:37:51 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -42,25 +60,9 @@ If Stripe or another service keeps asking you to reconnect, open **Setup → Con
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.4/OpenAccs-0.5.4.zip" length="5920036" type="application/octet-stream" sparkle:edSignature="yk0nEdOzgaanNMueH1l1/zJbrewVlsv5wIwoHMSo2t5GU8DNXt3NgsV2GCo3sXubEu8PGsdKb3YfbevqXkKhBw=="/>
         </item>
-        <item>
-            <title>0.5.1</title>
-            <pubDate>Tue, 10 Nov 2026 10:25:15 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.1</sparkle:version>
-            <sparkle:shortVersionString>0.5.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Arrange your accounts
-
-- Choose **Arrange** to drag whole sections or move accounts within a section. You can also select a row and press **⌥↑** or **⌥↓**. The order is saved and the CLI uses the same row numbers.
-- Discover Claude Personal and Team memberships from an existing desktop sign-in. Each membership shows its own limits. **Connect CLI** prepares a separate sign-in for that membership.
-- Claude sessions are grouped by date and sorted by last update. Profiles also honor an existing default permission-bypass setting.
-- In Setup, you can review and archive unused Claude chats imported into Codex. Chats you continued or restored stay in place.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.1/OpenAccs-0.5.1.zip" length="5654431" type="application/octet-stream" sparkle:edSignature="D6/HORAmeJhjMzDV32v459trLJynqlX/qjhdj4LYhW8lzLrCHsi5yyvjxIx3hVImCAoC0DMvYvIvgHSesKTpCA=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: rpCmEZq7VZKG8ebkfzPsAmXScNp42liIF3ks2szp8MxCyVP8wAXQd26FsP3jCJsZT/XFXYqtgJ91PbYciCqKCQ==
-length: 4969
+edSignature: Ps2uoCfFoMy6VqJ3FA3arUK3AJIQEyixtnCQBUovZNa8swqRTNrBZhlP6OmeDt5wfspoCKEKKHznaZ+EmaMWAw==
+length: 5044
 -->
