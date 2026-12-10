@@ -6,6 +6,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.10</title>
+            <pubDate>Thu, 10 Dec 2026 14:11:22 +0300</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.10</sparkle:version>
+            <sparkle:shortVersionString>0.5.10</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.10
+
+- **Connect CLI works on the first click.** The buttons in the Connect Claude Code dialog used to need two clicks. Now one is enough, and Return and Esc work too.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.10/OpenAccs-0.5.10.zip" length="6948643" type="application/octet-stream" sparkle:edSignature="COFQWSOgglfP8QWlwEFz9Kxd1rS16HDCvtSsI7CjAQevOBbKYZQUiKGPoVMx+lfETEW0/4Ub7g9G7PtDWhlNAw=="/>
+        </item>
+        <item>
             <title>0.5.9</title>
             <pubDate>Thu, 10 Dec 2026 10:18:28 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -32,23 +45,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.8/OpenAccs-0.5.8.zip" length="6946678" type="application/octet-stream" sparkle:edSignature="P8zT7fBgBq4LC45wcdWvRZxyx5HykJ25n/zKgcX9LlItoXiowq23KQn71XWsXB8sfD0MOErcpoZKLVlGUO/AAg=="/>
         </item>
-        <item>
-            <title>0.5.7</title>
-            <pubDate>Thu, 10 Dec 2026 08:40:52 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.7</sparkle:version>
-            <sparkle:shortVersionString>0.5.7</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.7
-
-- **Claude limits appear by themselves after you connect.** When you finish **Connect CLI…** and Claude Code is signed in, OpenAccs reads that membership's limits within seconds. You no longer need to press Refresh or wait five minutes.
-- OpenAccs notices the sign-in from the account and organization Claude Code records in its own folder. It never reads the sign-in itself.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.7/OpenAccs-0.5.7.zip" length="6946334" type="application/octet-stream" sparkle:edSignature="SgxBv+HbqSHKjPKi+LHUsqjO+2PP2/9nAIACNBRAKEoI8zS3qT6pYSte0qQ1vJKodB1sfiLBod3U9Z7PZn6+DQ=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 26CnENdhzyQJLs13kwBE5aubuo0NDnhly0lJ0Xuob4Nl9qRHw6bmjzACPCC1OA4EfK2TWx91emHpveDkuSSKBA==
-length: 3796
+edSignature: ZqApB+/+9nS2GhucKu8Zt0Jt8Wc6UQ/7AQ+aB2rVbk4wYU3OWlk6I4vZDc9+m7TnXxx5NktFInC9kX+I6HZ0Cw==
+length: 3587
 -->
