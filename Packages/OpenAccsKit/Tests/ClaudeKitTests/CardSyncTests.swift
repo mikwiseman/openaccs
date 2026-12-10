@@ -16,16 +16,18 @@ private var accountBound: [String: Any] { [
     "emailAddress": "someone@example.com", "worktreePath": "/Users/x/proj/.claude/worktrees/w", "worktreeName": "w",
     "branch": "claude/w", "folderWorktrees": ["/a": "/b"], "keptDirtyWorktree": false, "worktreeLazy": true,
     "stagedTranscriptPath": "/tmp/t.jsonl", "importedFrom": "cli", "resumeConfirmed": true, "peerReceipts": [1],
-    "peerInbound": [2], "peerMessaged": [3], "spawnedFrom": "s", "dispatchParentId": "d", "forkedFromSessionId": "f",
+    "peerInbound": [2], "peerMessaged": [3], "dispatchParentId": "d", "forkedFromSessionId": "f",
     "sessionPermissionUpdates": [["tool": "Bash"]], "alwaysAllowedReasons": ["r"], "cuAllowedApps": ["Finder"],
     "cuGrantFlags": 3, "chromeAllowedDomains": ["a.com"], "spawnSeed": "seed", "sshRemoteProcessId": 77,
     "pendingSystemReminder": "remember", "spaceId": "space_1", "publishedArtifacts": ["art_1"],
     "someFutureField": "unknown fields are not copied either",
+    "isStarred": true,   // a pin stays in the window that set it
 ] }
 
+/// What every copy holds (plus `spawnedFrom`, the chat that started it, when there is one).
 private let allowList: Set<String> = [
     "sessionId", "cliSessionId", "cwd", "originCwd", "title", "titleSource", "createdAt", "lastActivityAt",
-    "isArchived", "isStarred", "model", "effort", "permissionMode", "completedTurns",
+    "isArchived", "model", "effort", "permissionMode", "completedTurns",
 ]
 
 /// One Code-tab session: its card file name and its transcript id.
@@ -157,11 +159,11 @@ private func sync(_ home: TempHome, _ profiles: [ClaudeProfile], running: [(Clau
         // permission mode (the same person chose it; dropping it reopened chats in Manual).
         let copyOfS1 = home.json(at: home.cardFile(b, s1))
         #expect(copyOfS1["sessionId"] as? String == s1.sessionId)
-        #expect(Set(copyOfS1.keys) == allowList.subtracting(["isStarred"]))
+        #expect(Set(copyOfS1.keys) == allowList)
         #expect((copyOfS1 as NSDictionary).isEqual(to: s1.card(title: "From A", ["permissionMode": "bypassPermissions"])))
 
         let copyOfS2 = home.json(at: home.cardFile(a, s2))
-        #expect(Set(copyOfS2.keys) == allowList.subtracting(["isStarred"]))
+        #expect(Set(copyOfS2.keys) == allowList)
         #expect(copyOfS2["permissionMode"] as? String == "plan")
         #expect(copyOfS2["title"] as? String == "From B")
 
@@ -712,6 +714,50 @@ private func sync(_ home: TempHome, _ profiles: [ClaudeProfile], running: [(Clau
         try home.card(a, s.card(at: 2_000, ["isArchived": true]))
         try sync(home, [a, b])   // archiving is a real change: backed up
         #expect(home.backups.count == 1)
+    }
+
+    @Test func childChatsNestUnderTheChatThatStartedThemInEveryCopy() throws {
+        let home = try TempHome()
+        let a = home.profile("A"), b = home.profile("B"), c = home.profile("C")
+        let parent = Session(), child = Session()
+        let link: [String: Any] = ["sessionId": parent.sessionId, "taskId": "task_1", "title": "Fix the build", "sideSession": true]
+        try home.card(a, parent.card())
+        // A started the child and pinned it there: only A's card knows its parent.
+        try home.card(a, child.card(at: 1_000, ["spawnedFrom": link, "isStarred": true]))
+        // B holds an older copy without the link, and the chat ran there last.
+        try home.card(b, child.card(at: 2_000))
+        for s in [parent, child] { try home.transcript(s) }
+
+        try sync(home, [a, b, c])
+
+        // B's copy gets the link without a backup: nothing it held is lost.
+        #expect(home.json(at: home.cardFile(b, child))["spawnedFrom"] as? NSDictionary == link as NSDictionary)
+        #expect(home.backups.isEmpty)
+        // C's new copy nests under the same chat and is not pinned: a pin stays in the window that set it.
+        let inC = home.json(at: home.cardFile(c, child))
+        #expect(inC["spawnedFrom"] as? NSDictionary == link as NSDictionary)
+        #expect(inC["isStarred"] == nil)
+        #expect(home.json(at: home.cardFile(a, child))["isStarred"] as? Bool == true)
+        // Nothing left to do.
+        #expect(try sync(home, [a, b, c]).0.isEmpty)
+    }
+
+    @Test func anOpenWindowGetsAMissingParentLinkWhenItCloses() throws {
+        let home = try TempHome()
+        let a = home.profile("A"), b = home.profile("B")
+        let parent = Session(), child = Session()
+        let link: [String: Any] = ["sessionId": parent.sessionId, "taskId": "task_1"]
+        try home.card(a, parent.card())
+        try home.card(b, parent.card())
+        try home.card(a, child.card(["spawnedFrom": link]))
+        let inB = try home.card(b, child.card())
+        for s in [parent, child] { try home.transcript(s) }
+
+        let (plan, _) = try sync(home, [a, b], running: [(b, Date())])
+        #expect(home.json(at: inB)["spawnedFrom"] == nil)
+        #expect(plan.waiting(in: b.cardsDir!) == 1)
+        try sync(home, [a, b])
+        #expect(home.json(at: inB)["spawnedFrom"] as? NSDictionary == link as NSDictionary)
     }
 
     @Test func everyWindowsSidebarPinsTheSameChats() throws {

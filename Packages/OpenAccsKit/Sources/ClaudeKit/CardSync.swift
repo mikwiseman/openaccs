@@ -100,11 +100,15 @@ public struct CardSync: Sendable {
         self.claude = claude
     }
 
-    /// Card fields that are safe to carry to another account.
+    /// Card fields that are safe to carry to another account. Not `isStarred`: a pin stays in the window that set it.
     static let copiedFields = [
         "sessionId", "cliSessionId", "cwd", "originCwd", "title", "titleSource", "createdAt", "lastActivityAt",
-        "isArchived", "isStarred", "model", "effort", "permissionMode", "completedTurns",
+        "isArchived", "model", "effort", "permissionMode", "completedTurns", parentField,
     ]
+
+    /// The chat that started this one, which the sidebar nests it under. Only the window that started it
+    /// writes it, so every copy takes it from whichever card holds it.
+    static let parentField = "spawnedFrom"
 
     /// A chat setting that is the same in every window: the last change anywhere wins.
     struct Setting: Sendable {
@@ -195,7 +199,8 @@ public struct CardSync: Sendable {
             for id in scan.universe.keys.sorted() where !folder.claims.contains(id) {
                 guard let source = scan.universe[id],
                       let (name, data, settles) = Self.newCard(from: source, settings: agreement.settings[id] ?? [:],
-                                                               companions: agreement.companions[id], avoiding: &names) else { continue }
+                                                               companions: agreement.companions[id], parent: scan.parents[id],
+                                                               avoiding: &names) else { continue }
                 operations.append(SyncOperation(kind: .create, dataDir: dataDir, file: folder.dir.appending(path: name), cliSessionId: id,
                                                 contents: data, requiresStopped: isGuarded, settles: settles))
             }
@@ -210,10 +215,11 @@ public struct CardSync: Sendable {
                     continue
                 }
                 guard let fresh = scan.universe[id] else { continue }
-                let wanted = agreement.settings[id] ?? [:]
+                let wanted = agreement.settings[id] ?? [:], parent = scan.parents[id]
                 if isLive {
-                    if Self.differs(card.object, from: wanted) { behind += 1 }
-                } else if let (fields, settles, onlyActivity) = Self.updated(card, from: fresh, settings: wanted, companions: agreement.companions[id]),
+                    if Self.differs(card.object, from: wanted) || (parent != nil && card.object[Self.parentField] == nil) { behind += 1 }
+                } else if let (fields, settles, onlyActivity) = Self.updated(card, from: fresh, settings: wanted,
+                                                                              companions: agreement.companions[id], parent: parent),
                           let (raw, data) = card.edited(to: fields) {
                     operations.append(SyncOperation(kind: .update, dataDir: dataDir, file: card.file, cliSessionId: id, contents: data,
                                                     expected: raw, requiresStopped: isGuarded, settles: settles, backup: !onlyActivity))
@@ -453,14 +459,15 @@ public struct CardSync: Sendable {
 
     // MARK: Cards
 
-    /// A copy of `source` through the allow-list with the agreed chat settings, named after its sessionId
-    /// unless that name is taken.
-    static func newCard(from source: Card, settings wanted: [String: String], companions: [String: Any]?,
+    /// A copy of `source` through the allow-list with the agreed chat settings and the chat that started it,
+    /// named after its sessionId unless that name is taken.
+    static func newCard(from source: Card, settings wanted: [String: String], companions: [String: Any]?, parent: Any? = nil,
                         avoiding names: inout Set<String>) -> (String, Data, [String: String])? {
         var card: [String: Any] = [:]
         for key in copiedFields {
             if let value = source.object[key], !(value is NSNull) { card[key] = value }
         }
+        if card[parentField] == nil { card[parentField] = parent }
         apply(wanted, companions: companions, to: &card)
         var sessionId = source.sessionId
         if !(sessionId.hasPrefix("local_") && FS.isSafeName(sessionId)) || names.contains(sessionId + ".json") {
@@ -473,9 +480,11 @@ public struct CardSync: Sendable {
     }
 
     /// `card`'s chat fields with lastActivityAt from `fresh` (and its title and titleSource too unless someone
-    /// chose the card's title) and the agreed chat settings, plus whether only the activity time changed.
+    /// chose the card's title), the agreed chat settings and the chat that started it if the card lacks it, plus
+    /// whether nothing but the activity time and that link changed (nothing the card held is lost).
     /// nil when nothing changes.
-    static func updated(_ card: Card, from fresh: Card, settings wanted: [String: String], companions: [String: Any]?) -> ([String: Any], [String: String], Bool)? {
+    static func updated(_ card: Card, from fresh: Card, settings wanted: [String: String], companions: [String: Any]?,
+                        parent: Any? = nil) -> ([String: Any], [String: String], Bool)? {
         var object = card.object
         if fresh.lastActivityAt > card.lastActivityAt {
             let titleIsChosen = (card.object["titleSource"] as? String).map(chosenTitleSources.contains) ?? false
@@ -483,11 +492,13 @@ public struct CardSync: Sendable {
                 if let value = fresh.object[key], !(value is NSNull) { object[key] = value }
             }
         }
+        if object[parentField] == nil { object[parentField] = parent }
         apply(wanted, companions: companions, to: &object)
         guard !(object as NSDictionary).isEqual(to: card.object) else { return nil }
-        var activityOnly = object
-        activityOnly["lastActivityAt"] = card.object["lastActivityAt"]
-        return (object, values(of: object), (activityOnly as NSDictionary).isEqual(to: card.object))
+        var additionsOnly = object
+        additionsOnly["lastActivityAt"] = card.object["lastActivityAt"]
+        additionsOnly[parentField] = card.object[parentField]
+        return (object, values(of: object), (additionsOnly as NSDictionary).isEqual(to: card.object))
     }
 
     /// Sets each agreed setting the card lacks, with the fields that go with it (from the card that holds
@@ -722,6 +733,8 @@ struct Scan {
     var noticedDeletions: Set<String>
     /// cliSessionId → freshest copyable card of a live session whose transcript exists.
     var universe: [String: Card] = [:]
+    /// cliSessionId → the chat that started it, from any card that knows it.
+    var parents: [String: Any] = [:]
 
     init(profiles: [ClaudeProfile], paths: Paths, cache: CardCache) throws {
         state = try SyncState.load(paths.syncStateFile)
@@ -745,6 +758,11 @@ struct Scan {
         let superseded = folders.reduce(into: Set<String>()) { set, folder in folder.cards.forEach { set.formUnion($0.lineage) } }
         let transcripts = TranscriptIndex(projects: paths.claudeSharedConfigDir.appending(path: "projects", directoryHint: .isDirectory))
         for folder in folders {
+            for card in folder.cards {
+                if let id = card.cliSessionId, parents[id] == nil, let parent = card.object[CardSync.parentField], !(parent is NSNull) {
+                    parents[id] = parent
+                }
+            }
             for card in folder.cards where card.isCopyable {
                 guard let id = card.cliSessionId, !deleted.contains(id), !superseded.contains(id) else { continue }
                 if let current = universe[id], current.lastActivityAt >= card.lastActivityAt { continue }
