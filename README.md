@@ -80,7 +80,7 @@ Each account row shows how much is left of each limit and when it resets. A full
 | Kimi Code | What's left of the 5-hour, weekly and monthly limits with reset times, your plan and the extra usage wallet. | A Kimi Code API key. |
 | Z.ai GLM Coding Plan | What's left of the 5-hour and weekly limits with reset times, and your plan. | A Z.ai API key, or a BigModel key in China. |
 
-OpenAccs reads local files every minute and asks providers and CLIs every 5 to 15 minutes. To update now, click the refresh button or press ⌘R.
+OpenAccs reads local files every minute and asks providers and CLIs every 5 to 15 minutes. If a request fails, for example while the Mac sleeps, it asks again a minute later. To update now, click the refresh button or press ⌘R.
 
 ## Privacy and safety
 

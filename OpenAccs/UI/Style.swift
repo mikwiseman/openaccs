@@ -125,6 +125,9 @@ enum UsageText {
         [spokenLeft(w), spokenReset(w.resetsAt, now: now, empty: isEmpty(w))].compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// Live limits are asked every 5 minutes, up to a minute late: older than two rounds means they stopped coming.
+    static let liveFor: TimeInterval = 10 * 60
+
     /// "updated 2h ago" once numbers are older than 30 minutes (the slowest source asks every 15).
     static func stale(_ asOf: Date, now: Date) -> String? {
         guard now.timeIntervalSince(asOf) >= 30 * 60 else { return nil }

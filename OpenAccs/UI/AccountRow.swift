@@ -29,12 +29,12 @@ struct AccountRow: View {
     private var meters: [UsageWindow] { UsageText.meters(row.usage, for: row.provider) }
     private var staleNote: String? {
         guard let usage = row.usage else { return nil }
-        if row.provider == .claude, now.timeIntervalSince(usage.asOf) > 300 { return "Usage is stale" }
+        if row.provider == .claude, now.timeIntervalSince(usage.asOf) > UsageText.liveFor { return "Usage is stale" }
         return UsageText.stale(usage.asOf, now: now)
     }
     private var usageIsUncertain: Bool {
         staleNote != nil || (row.provider == .claude &&
-            (row.membership?.verified == false || now.timeIntervalSince(row.usage?.asOf ?? .distantPast) > 300))
+            (row.membership?.verified == false || now.timeIntervalSince(row.usage?.asOf ?? .distantPast) > UsageText.liveFor))
     }
 
     static let indent: CGFloat = 18

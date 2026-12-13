@@ -36,7 +36,7 @@ Claude limits (verified 2026-12-10, Claude Code 2.1.332)
 - `claude -p --input-format stream-json --output-format stream-json --verbose --no-session-persistence --setting-sources "" --strict-mcp-config` with `CLAUDE_CONFIG_DIR=<folder>`; control requests `initialize`, then `get_usage` (`skip_behaviors: true`). No prompt is sent. A signed-out folder answers `rate_limits_available: false` = not connected.
 - One folder per row: `<appSupport>/Claude Code/cli-<row id>`, the same one the agent plugin uses. The user signs it in with **Connect CLI…**; its `.claude.json` `oauthAccount` must name the row's account and organization before it is asked.
 - Memberships of a login come from the profile's `claude-code-sessions/<account>/<org>` folders and the membership its log shows now. Organization name and email come from a signed-in CLI folder.
-- Ask once per account/org every five minutes and on explicit Refresh. Failed requests preserve the age of the previous measurement; `plan-usage-history.json`, which the desktop app saves itself, remains a dated fallback.
+- Ask once per account/org every five minutes and on explicit Refresh. A request that failed on its own (offline, no answer, the Mac asleep) is asked again after one minute; sign-in problems wait. Limits count as stale after ten minutes, two missed rounds. Failed requests preserve the age of the previous measurement; `plan-usage-history.json`, which the desktop app saves itself, remains a dated fallback.
 - The older Claude Code login helpers remain for compatibility but are no longer used by the panel or Refresh.
 
 Codex

@@ -581,11 +581,14 @@ final class AppModel: PanelModel {
         }.value
     }
 
-    /// How often each source is worth asking (local files often, network and CLIs rarely).
+    /// How often each source is worth asking (local files often, network and CLIs rarely). A read that failed on
+    /// its own (offline, no answer, a Mac that fell asleep mid-read) is asked again at the next tick, so its
+    /// error clears as soon as the cause does. Sign-in and setup problems wait for the person.
     private func isDue(_ account: Account) -> Bool {
-        let interval: TimeInterval = switch account.provider {
-        case .grok: account.grok?.source == .grokBot ? 60 : 900
-        case .claude, .codex, .antigravity, .kimi, .zai: 300
+        let interval: TimeInterval = switch (account.provider, problems[account.id]) {
+        case (_, .network?), (_, .unexpected?): 60
+        case (.grok, _): account.grok?.source == .grokBot ? 60 : 900
+        case (.claude, _), (.codex, _), (.antigravity, _), (.kimi, _), (.zai, _): 300
         }
         return Date().timeIntervalSince(lastFetch[account.id] ?? .distantPast) >= interval
     }
@@ -673,7 +676,7 @@ final class AppModel: PanelModel {
                    !window.requestedMembershipIsSelected(info) {
                     error = window.isConfirmed ? "Desktop uses another membership" : "Desktop selection unknown"
                 }
-                if error == nil, let snapshot, now.timeIntervalSince(snapshot.asOf) > 300 { error = "Usage is stale · refresh" }
+                if error == nil, let snapshot, now.timeIntervalSince(snapshot.asOf) > UsageText.liveFor { error = "Usage is stale · refresh" }
                 if snapshot == nil && error == nil { error = "Refresh to read limits" }
                 needsSignIn = false
             }
@@ -700,7 +703,7 @@ final class AppModel: PanelModel {
                     row.membership = ControlMembership(accountUuid: key.account, organizationUuid: key.org,
                         organizationName: info.organizationName, email: info.email,
                         observedAccountUuid: profile.accountUuid, observedOrganizationUuid: profile.orgUuid,
-                        verified: keys[account.id] == key && age.map { (-60...300).contains($0) } == true && problems[account.id] == nil,
+                        verified: keys[account.id] == key && age.map { (-60...UsageText.liveFor).contains($0) } == true && problems[account.id] == nil,
                         selected: profile.requestedMembershipIsSelected(info))
                 }
             }
