@@ -6,6 +6,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>OpenAccs</title>
         <item>
+            <title>0.5.11</title>
+            <pubDate>Sun, 13 Dec 2026 22:30:43 +0200</pubDate>
+            <link>https://github.com/mikwiseman/openaccs</link>
+            <sparkle:version>0.5.11</sparkle:version>
+            <sparkle:shortVersionString>0.5.11</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.11
+
+- **No more old errors after sleep.** When you opened the lid, Codex and Claude rows could show "did not answer" or a network error for up to five minutes. A read that fails by itself is now tried again a minute later, so those errors clear almost right away.
+- **No more "Usage is stale" flashes.** Claude rows showed "Usage is stale" for a few seconds every five minutes. Limits now count as stale only after ten minutes without an update.
+]]></description>
+            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.11/OpenAccs-0.5.11.zip" length="6948045" type="application/octet-stream" sparkle:edSignature="OWuKDj4UWsIzWDgXkC5lU7kjA9aHidehA5hTUV8NdpDspNSkklvK7qK71Ni/IAXi31ovYgxD5jrhRwUU/D5lCA=="/>
+        </item>
+        <item>
             <title>0.5.10</title>
             <pubDate>Thu, 10 Dec 2026 14:11:22 +0300</pubDate>
             <link>https://github.com/mikwiseman/openaccs</link>
@@ -32,22 +46,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 ]]></description>
             <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.9/OpenAccs-0.5.9.zip" length="6948648" type="application/octet-stream" sparkle:edSignature="EwhftLK1EFerUzRzY+MZQo4abbpqZeO/d4iiE1ThbVC0R2YiJEO2CPmlutdWlCIXymfZJbYqWOr5ijUPewhGDQ=="/>
         </item>
-        <item>
-            <title>0.5.8</title>
-            <pubDate>Thu, 10 Dec 2026 09:08:04 +0300</pubDate>
-            <link>https://github.com/mikwiseman/openaccs</link>
-            <sparkle:version>0.5.8</sparkle:version>
-            <sparkle:shortVersionString>0.5.8</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## OpenAccs 0.5.8
-
-- **Closed Codex accounts open again.** Since 0.5.5, opening a Codex account that was closed could fail with "a file with the same name already exists". It now opens.
-]]></description>
-            <enclosure url="https://github.com/mikwiseman/openaccs/releases/download/v0.5.8/OpenAccs-0.5.8.zip" length="6946678" type="application/octet-stream" sparkle:edSignature="P8zT7fBgBq4LC45wcdWvRZxyx5HykJ25n/zKgcX9LlItoXiowq23KQn71XWsXB8sfD0MOErcpoZKLVlGUO/AAg=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: ZqApB+/+9nS2GhucKu8Zt0Jt8Wc6UQ/7AQ+aB2rVbk4wYU3OWlk6I4vZDc9+m7TnXxx5NktFInC9kX+I6HZ0Cw==
-length: 3587
+edSignature: VWZDJDCJjxk6dM259tjxDnHGwzBNkuqcwWIXHrQIn9+WrkAAXs5dh6GKG+ISYjanjI6TdzFl77JuDuB/TWgmAw==
+length: 3868
 -->
